@@ -24,15 +24,15 @@ if (splash) {
 const app = document.getElementById('app');
 const scene = (() => {
   // Если 3D не поднялось (старый телефон, нет WebGL), приложение всё равно работает — просто без острова
-  try { return createScene(document.getElementById('scene')); } catch (e) { console.warn(e); return { shot() {}, garland() {}, hotspots() {}, onPick() {}, resetGift() {}, unwrap: () => Promise.resolve() }; }
+  try { return createScene(document.getElementById('scene'), { mood: 'evening' }); } catch (e) { console.warn(e); return { shot() {}, garland() {}, hotspots() {}, onPick() {}, resetGift() {}, unwrap: () => Promise.resolve() }; }
 })();
 
 if (tg) {
   tg.ready();
   tg.expand();
   try {
-    tg.setHeaderColor('#dde9f7');
-    tg.setBackgroundColor('#fbf3ea');
+    tg.setHeaderColor('#1f2650');
+    tg.setBackgroundColor('#1f2650');
     tg.setBottomBarColor?.('#fffdfa');
     tg.disableVerticalSwipes?.();
   } catch {}
