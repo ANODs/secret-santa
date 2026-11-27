@@ -32,6 +32,6 @@ WORLD_DRAW = "2026-12-15T17:00:00Z"
 WORLD_GIFT_BY = "2026-12-31T09:00:00Z"
 # Адрес мини-аппа на GitHub Pages и ник бота: их пишет npm run setup
 WEB_URL = "https://santa.timoshkin.dev/"
-BOT_USERNAME = ""
+BOT_USERNAME = "SantaOtDushiBot"
 # Telegram id модератора: ему приходят жалобы на подарки
 OWNER_ID = ""

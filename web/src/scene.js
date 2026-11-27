@@ -1,407 +1,475 @@
-// 3D-фон мини-аппа: карамельные трости, конфеты в переливающихся фантиках, леденцы-спирали, ёлочные шары и сахарный снег.
-// Всё глянцевое и отражает студийное окружение. Сцена живёт за интерфейсом, плывёт при прокрутке и следует за наклоном.
-// Режим «подарок» выводит в центр коробку в карамельной ленте; unwrap() разворачивает её с салютом из конфет.
+// Главный экран — маленький парящий мир: пряничный остров под снежной глазурью, на нём стопка подарков,
+// ёлочки, карамельные трости, почтовый ящик для писем и гирлянда, где каждая лампочка — участник круга.
+// Всё матовое, как пластилин, с мягкими тенями; карамель и бусины — глянцевые, для контраста.
+// Каждый экран мини-аппа — свой кадр: камера плавно переезжает к нужному предмету, остров доворачивается к зрителю.
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
-const CANDY = '#ff3d57', CREAM = '#fff3e4', MINT = '#4ff0c0', BUTTER = '#ffd36b', LILAC = '#b8a4ff', INK = '#0c0a12';
+const C = {
+  sky: '#e8f0fa', icing: '#fbfcff', biscuit: '#d9a26a', biscuitDark: '#b97f4b',
+  red: '#e5484d', cream: '#fff4e6', mint: '#8fd8c1', pine: '#6cbfa3', butter: '#ffd27a', blue: '#9cc3ee', lilac: '#c9b8ff',
+};
 
-// Полосатая текстура: диагональ на развёртке трубки становится спиралью
-function stripes(a, b, count = 1, width = 1024, height = 128) {
+const clay = (color, extra) => new THREE.MeshStandardMaterial({ color, roughness: 0.82, metalness: 0, ...extra });
+const candy = (opts) => new THREE.MeshPhysicalMaterial({ roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.1, ...opts });
+const shadowy = (o) => { o.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } }); return o; };
+
+function stripeTexture(a, b, repeat) {
   const c = document.createElement('canvas');
-  c.width = width;
-  c.height = height;
+  c.width = 512; c.height = 64;
   const g = c.getContext('2d');
-  g.fillStyle = b;
-  g.fillRect(0, 0, width, height);
+  g.fillStyle = b; g.fillRect(0, 0, 512, 64);
   g.fillStyle = a;
-  const step = width / (8 * count);
-  for (let x = -height; x < width + height; x += step) {
-    g.beginPath();
-    g.moveTo(x, 0);
-    g.lineTo(x + step * 0.45, 0);
-    g.lineTo(x + step * 0.45 + height, height);
-    g.lineTo(x + height, height);
-    g.fill();
+  for (let x = -64; x < 576; x += 64) {
+    g.beginPath(); g.moveTo(x, 0); g.lineTo(x + 28, 0); g.lineTo(x + 92, 64); g.lineTo(x + 64, 64); g.fill();
   }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.anisotropy = 4;
+  t.repeat.set(repeat, 1);
   return t;
 }
 
-// Спираль леденца на круглой крышке цилиндра
-function swirl(colors) {
-  const s = 512, c = document.createElement('canvas');
-  c.width = c.height = s;
-  const g = c.getContext('2d');
-  g.translate(s / 2, s / 2);
-  const arms = colors.length * 2;
-  for (let i = 0; i < arms; i++) {
-    g.fillStyle = colors[i % colors.length];
-    g.beginPath();
-    g.moveTo(0, 0);
-    for (let r = 0; r <= s / 2; r += 4) {
-      const a = (i / arms) * Math.PI * 2 + r * 0.02;
-      g.lineTo(Math.cos(a) * r, Math.sin(a) * r);
-    }
-    for (let r = s / 2; r >= 0; r -= 4) {
-      const a = ((i + 1) / arms) * Math.PI * 2 + r * 0.02;
-      g.lineTo(Math.cos(a) * r, Math.sin(a) * r);
-    }
-    g.fill();
+// Пряник: бисквитный корж и белая глазурь с потёками по краю
+function island() {
+  const g = new THREE.Group();
+  const cake = new THREE.Mesh(new THREE.CylinderGeometry(4, 3.7, 0.9, 72, 1), clay(C.biscuit, { roughness: 0.95 }));
+  cake.position.y = -0.45;
+  g.add(cake);
+  const under = new THREE.Mesh(new THREE.CylinderGeometry(3.7, 2.6, 0.5, 72), clay(C.biscuitDark, { roughness: 1 }));
+  under.position.y = -1.15;
+  g.add(under);
+  const icing = new THREE.CylinderGeometry(4.08, 4.08, 0.28, 120, 3, false);
+  const pos = icing.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), z = pos.getZ(i), y = pos.getY(i);
+    const a = Math.atan2(z, x), r = Math.hypot(x, z);
+    if (r > 4 && y < 0) pos.setY(i, y - Math.max(0, Math.sin(a * 9) * 0.32 + Math.sin(a * 23) * 0.12));
+    if (y > 0) pos.setY(i, y + Math.sin(x * 1.3) * Math.cos(z * 1.1) * 0.05);
+  }
+  icing.computeVertexNormals();
+  const top = new THREE.Mesh(icing, clay(C.icing, { roughness: 0.6 }));
+  top.position.y = 0.04;
+  g.add(top);
+  const dots = [C.red, C.mint, C.butter, C.blue];
+  for (let i = 0; i < 36; i++) {
+    const a = (i / 36) * Math.PI * 2;
+    const s = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 8), candy({ color: dots[i % 4] }));
+    s.position.set(Math.cos(a) * 3.85, 0.2, Math.sin(a) * 3.85);
+    g.add(s);
+  }
+  return shadowy(g);
+}
+
+function giftBox(size, paper, ribbon, h = size) {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new RoundedBoxGeometry(size, h * 0.82, size, 4, size * 0.06), clay(paper, { roughness: 0.7 }));
+  body.position.y = h * 0.41;
+  g.add(body);
+  const lid = new THREE.Group();
+  lid.add(new THREE.Mesh(new RoundedBoxGeometry(size * 1.06, h * 0.2, size * 1.06, 4, size * 0.05), clay(paper, { roughness: 0.7 })));
+  const rib = clay(ribbon, { roughness: 0.55 });
+  lid.add(new THREE.Mesh(new THREE.BoxGeometry(size * 1.08, h * 0.205, size * 0.16), rib));
+  lid.add(new THREE.Mesh(new THREE.BoxGeometry(size * 0.16, h * 0.205, size * 1.08), rib));
+  for (const s of [-1, 1]) {
+    const loop = new THREE.Mesh(new THREE.TorusGeometry(size * 0.17, size * 0.055, 14, 32), rib);
+    loop.position.set(s * size * 0.15, h * 0.17, 0);
+    loop.rotation.set(0, 0, s * 0.6);
+    loop.scale.set(1, 0.75, 0.6);
+    lid.add(loop);
+  }
+  const knot = new THREE.Mesh(new THREE.SphereGeometry(size * 0.07, 14, 10), rib);
+  knot.position.y = h * 0.12;
+  lid.add(knot);
+  lid.position.y = h * 0.9;
+  g.add(lid);
+  const bands = [new THREE.BoxGeometry(size * 1.01, h * 0.82, size * 0.16), new THREE.BoxGeometry(size * 0.16, h * 0.82, size * 1.01)].map((geo) => {
+    const m = new THREE.Mesh(geo, rib);
+    m.position.y = h * 0.41;
+    g.add(m);
+    return m;
+  });
+  g.userData = { lid, bands, h };
+  return shadowy(g);
+}
+
+function fir(height) {
+  const g = new THREE.Group();
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.3, 10), clay(C.biscuitDark));
+  trunk.position.y = 0.15;
+  g.add(trunk);
+  let top = 0;
+  for (let i = 0; i < 3; i++) {
+    const r = (0.62 - i * 0.16) * height, h = 0.7 * height;
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(r, h, 28), clay(C.pine));
+    cone.position.y = 0.3 + i * 0.42 * height + h / 2;
+    g.add(cone);
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(r * 0.62, h * 0.4, 28), clay(C.icing, { roughness: 0.6 }));
+    cap.position.y = cone.position.y + h * 0.3;
+    g.add(cap);
+    top = cone.position.y + h / 2;
+  }
+  const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.1 * height + 0.04), candy({ color: C.butter, emissive: C.butter, emissiveIntensity: 0.4 }));
+  star.position.y = top + 0.04;
+  g.add(star);
+  return shadowy(g);
+}
+
+function cane(height) {
+  const pts = [];
+  for (let i = 0; i <= 8; i++) pts.push(new THREE.Vector3(0, (i / 8) * height, 0));
+  for (let i = 1; i <= 12; i++) {
+    const a = Math.PI - (i / 12) * Math.PI;
+    pts.push(new THREE.Vector3(0.28 + Math.cos(a) * 0.28, height + Math.sin(a) * 0.28, 0));
+  }
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 120, 0.08, 18), candy({ map: stripeTexture(C.red, C.cream, 6 * height) })));
+  return shadowy(g);
+}
+
+function lollipop(height, a, b) {
+  const g = new THREE.Group();
+  const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, height, 10), clay(C.cream));
+  stick.position.y = height / 2;
+  g.add(stick);
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const x = c.getContext('2d');
+  x.translate(128, 128);
+  for (let r = 128; r > 0; r -= 2) {
+    x.fillStyle = Math.floor(r / 14) % 2 ? a : b;
+    x.beginPath(); x.arc(Math.sin(r * 0.15) * 4, 0, r, 0, 7); x.fill();
   }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-
-const glossy = (opts) => new THREE.MeshPhysicalMaterial({ roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.06, ...opts });
-
-function cane(color = CANDY) {
-  const pts = [];
-  for (let i = 0; i <= 10; i++) pts.push(new THREE.Vector3(0, -1.5 + i * 0.21, 0));
-  for (let i = 1; i <= 14; i++) {
-    const a = Math.PI - (i / 14) * Math.PI;
-    pts.push(new THREE.Vector3(0.42 + Math.cos(a) * 0.42, 0.6 + Math.sin(a) * 0.42, 0));
-  }
-  pts.push(new THREE.Vector3(0.84, 0.42, 0));
-  const curve = new THREE.CatmullRomCurve3(pts);
-  const map = stripes(color, CREAM, 1);
-  map.repeat.set(9, 1);
-  const mat = glossy({ map });
-  const group = new THREE.Group();
-  group.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 180, 0.12, 28, false), mat));
-  for (const p of [pts[0], pts[pts.length - 1]]) {
-    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.12, 24, 16), glossy({ color: CREAM }));
-    cap.position.copy(p);
-    group.add(cap);
-  }
-  group.userData.size = 1.2;
-  return group;
-}
-
-// Конфета: глянцевое тело в полоску и два фантика-воронки, переливающиеся, как плёнка
-function sweet(body, wrap) {
-  const group = new THREE.Group();
-  const map = stripes(body, CREAM, 2, 512, 256);
-  map.repeat.set(2, 1);
-  const core = new THREE.Mesh(new THREE.SphereGeometry(0.4, 48, 32), glossy({ map }));
-  core.scale.set(1.3, 1, 1);
-  group.add(core);
-  const profile = [];
-  for (let i = 0; i <= 12; i++) {
-    const t = i / 12;
-    profile.push(new THREE.Vector2(0.07 + Math.pow(t, 1.8) * 0.36 + Math.sin(t * 18) * 0.012, t * 0.5));
-  }
-  const wrapMat = glossy({ color: wrap, metalness: 0.55, roughness: 0.22, iridescence: 1, iridescenceIOR: 1.7, iridescenceThicknessRange: [200, 900], side: THREE.DoubleSide });
-  for (const side of [-1, 1]) {
-    const flare = new THREE.Mesh(new THREE.LatheGeometry(profile, 40), wrapMat);
-    flare.rotation.z = side * -Math.PI / 2;
-    flare.position.x = side * 0.5;
-    group.add(flare);
-    const knot = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.035, 12, 24), wrapMat);
-    knot.rotation.y = Math.PI / 2;
-    knot.position.x = side * 0.5;
-    group.add(knot);
-  }
-  group.userData.size = 1;
-  return group;
-}
-
-function lollipop(colors) {
-  const group = new THREE.Group();
-  const top = swirl(colors);
-  const side = glossy({ color: colors[0] });
-  const face = glossy({ map: top });
-  const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.18, 64), [side, face, face]);
+  const face = candy({ map: t });
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.12, 48), [candy({ color: a }), face, face]);
   disc.rotation.x = Math.PI / 2;
-  group.add(disc);
-  const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.3, 16), glossy({ color: CREAM, roughness: 0.5, clearcoat: 0 }));
-  stick.position.y = -1.1;
-  group.add(stick);
-  group.userData.size = 1.1;
-  return group;
+  disc.position.y = height + 0.3;
+  g.add(disc);
+  return shadowy(g);
 }
 
-function bauble(color, metal = 1) {
-  const group = new THREE.Group();
-  group.add(new THREE.Mesh(new THREE.SphereGeometry(0.42, 48, 32), glossy({ color, metalness: metal, roughness: 0.08, iridescence: metal ? 0.4 : 0 })));
-  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.14, 24), glossy({ color: BUTTER, metalness: 1, roughness: 0.25 }));
-  cap.position.y = 0.44;
-  group.add(cap);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.018, 8, 20), cap.material);
-  ring.position.y = 0.55;
-  group.add(ring);
-  group.userData.size = 0.9;
-  return group;
+function mailbox() {
+  const g = new THREE.Group();
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 0.9, 12), clay(C.biscuitDark));
+  post.position.y = 0.45;
+  g.add(post);
+  const box = new THREE.Group();
+  const red = clay(C.red, { roughness: 0.6 });
+  const body = new THREE.Mesh(new RoundedBoxGeometry(0.5, 0.42, 0.78, 4, 0.08), red);
+  const roof = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.78, 24, 1, false, 0, Math.PI), red);
+  roof.rotation.set(Math.PI / 2, 0, Math.PI / 2);
+  roof.position.y = 0.21;
+  const snow = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.27, 0.82, 24, 1, false, Math.PI * 0.2, Math.PI * 0.6), clay(C.icing, { roughness: 0.6 }));
+  snow.rotation.set(Math.PI / 2, 0, Math.PI / 2);
+  snow.position.y = 0.23;
+  const slot = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.04, 0.02), clay('#7a2a2e'));
+  slot.position.set(0, 0.05, 0.4);
+  box.add(body, roof, snow, slot);
+  box.position.y = 1.05;
+  g.add(box);
+  // Флажок поднимается, когда письмо отправлено
+  const flag = new THREE.Group();
+  const pole = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.36, 0.03), clay(C.butter));
+  pole.position.y = 0.18;
+  const cloth = new THREE.Mesh(new RoundedBoxGeometry(0.03, 0.12, 0.18, 2, 0.01), clay(C.butter));
+  cloth.position.set(0, 0.3, 0.08);
+  flag.add(pole, cloth);
+  flag.position.set(0.27, 0.95, 0.1);
+  flag.rotation.x = Math.PI / 2;
+  g.add(flag);
+  g.userData.flag = flag;
+  return shadowy(g);
 }
 
-function star(color = BUTTER) {
-  const shape = new THREE.Shape();
-  for (let i = 0; i < 10; i++) {
-    const r = i % 2 ? 0.16 : 0.38, a = (i / 10) * Math.PI * 2 + Math.PI / 2;
-    i ? shape.lineTo(Math.cos(a) * r, Math.sin(a) * r) : shape.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+function snowman() {
+  const g = new THREE.Group();
+  const white = clay(C.icing, { roughness: 0.7 });
+  [[0.42, 0.38], [0.3, 0.98], [0.21, 1.4]].forEach(([r, y]) => {
+    const s = new THREE.Mesh(new THREE.SphereGeometry(r, 32, 24), white);
+    s.position.y = y;
+    g.add(s);
+  });
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.24, 12), clay('#f08a3c'));
+  nose.rotation.x = Math.PI / 2;
+  nose.position.set(0, 1.4, 0.3);
+  g.add(nose);
+  for (const s of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), clay('#2b2430'));
+    eye.position.set(s * 0.08, 1.47, 0.19);
+    g.add(eye);
   }
-  const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.1, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.04, bevelSegments: 4 });
-  geo.center();
-  const m = new THREE.Mesh(geo, glossy({ color, metalness: 0.9, roughness: 0.2, emissive: color, emissiveIntensity: 0.15 }));
-  m.userData.size = 0.6;
-  return m;
-}
-
-function giftBox() {
-  const group = new THREE.Group();
-  const paper = glossy({ color: CANDY, roughness: 0.3, clearcoat: 0.8 });
-  const ribbonMap = stripes(MINT, CREAM, 1, 256, 256);
-  ribbonMap.repeat.set(1, 4);
-  const ribbon = glossy({ map: ribbonMap, roughness: 0.25 });
-  const body = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.2, 1.5), paper);
-  group.add(body);
-  const lid = new THREE.Group();
-  lid.add(new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.3, 1.62), paper));
-  for (const r of [[1.66, 0.32, 0.26], [0.26, 0.32, 1.66]]) lid.add(new THREE.Mesh(new THREE.BoxGeometry(...r), ribbon));
-  for (const side of [-1, 1]) {
-    const loop = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.08, 16, 40), ribbon);
-    loop.scale.set(1, 0.6, 1);
-    loop.position.set(side * 0.28, 0.34, 0);
-    loop.rotation.set(0, side * 0.5, side * 0.4);
-    lid.add(loop);
-  }
-  lid.position.y = 0.72;
-  group.add(lid);
-  const bands = [];
-  for (const r of [[1.54, 1.22, 0.26], [0.26, 1.22, 1.54]]) {
-    const band = new THREE.Mesh(new THREE.BoxGeometry(...r), ribbon);
-    group.add(band);
-    bands.push(band);
-  }
-  // Свет изнутри коробки: вспыхивает, когда крышка слетает
-  const glow = new THREE.PointLight(BUTTER, 0, 8, 1.5);
-  glow.position.y = 0.4;
-  group.add(glow);
-  group.userData = { lid, bands, glow, body };
-  return group;
+  const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.07, 12, 32), clay(C.red));
+  scarf.rotation.x = Math.PI / 2;
+  scarf.position.y = 1.2;
+  g.add(scarf);
+  return shadowy(g);
 }
 
 export function createScene(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  renderer.toneMappingExposure = 1.1;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   const scene = new THREE.Scene();
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.fog = new THREE.Fog(C.sky, 16, 34);
+  const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
 
-  const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
-  camera.position.set(0, 0, 12);
+  scene.add(new THREE.HemisphereLight('#e6f0ff', '#ffe6cf', 1.5));
+  const sun = new THREE.DirectionalLight('#fff0dc', 2.6);
+  sun.position.set(5, 9, 6);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1536, 1536);
+  sun.shadow.camera.left = sun.shadow.camera.bottom = -6;
+  sun.shadow.camera.right = sun.shadow.camera.top = 6;
+  sun.shadow.radius = 6;
+  sun.shadow.bias = -0.0006;
+  scene.add(sun);
+  const rim = new THREE.DirectionalLight('#cfe2ff', 1.2);
+  rim.position.set(-6, 4, -6);
+  scene.add(rim);
 
-  // Цветной контровой свет: карамельный слева, мятный справа — даёт неоновый край на глянце
-  const keyA = new THREE.PointLight(CANDY, 30, 30, 1.6);
-  const keyB = new THREE.PointLight(MINT, 24, 30, 1.6);
-  keyA.position.set(-6, 3, 4);
-  keyB.position.set(6, -2, 4);
-  scene.add(keyA, keyB, new THREE.AmbientLight('#ffffff', 0.25));
+  // Мир крутится вокруг центра; floater качает его вверх-вниз
+  const floater = new THREE.Group();
+  const world = new THREE.Group();
+  floater.add(world);
+  scene.add(floater);
+  world.add(island());
 
-  const field = new THREE.Group();
-  scene.add(field);
-  const makers = [
-    () => cane(CANDY), () => sweet(MINT, LILAC), () => lollipop([CANDY, CREAM, MINT]), () => bauble(CANDY),
-    () => sweet(CANDY, BUTTER), () => star(), () => cane(MINT), () => bauble(LILAC, 0.6), () => sweet(BUTTER, MINT),
-    () => lollipop([LILAC, CREAM]), () => bauble(MINT), () => star(CREAM), () => cane(CANDY), () => sweet(LILAC, CANDY),
-  ];
-  // Раскладываем по краям экрана: середина свободна под текст. Ниже по прокрутке — ещё ряды
-  const objects = makers.map((make, i) => {
-    const o = make();
-    const side = i % 2 ? 1 : -1;
-    const row = Math.floor(i / 2);
-    // x — доля от видимой полуширины кадра на глубине предмета: так конфеты стоят у краёв и на телефоне, и на планшете
-    o.userData.home = new THREE.Vector3(side * (0.72 + Math.random() * 0.3), 3.2 - row * 2.6 + Math.random() * 0.8, -1.5 - Math.random() * 3);
-    o.userData.spin = new THREE.Vector3((Math.random() - 0.5) * 0.4, (Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 0.3);
-    o.userData.phase = Math.random() * 10;
-    o.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
-    o.position.copy(o.userData.home);
-    field.add(o);
-    return o;
+  // Расстановка: угол на острове и радиус. По углу остров доворачивается к камере в нужном кадре
+  const place = (obj, angle, r, rotY = 0) => {
+    obj.position.set(Math.cos(angle) * r, 0.12, Math.sin(angle) * r);
+    obj.rotation.y = rotY;
+    obj.userData.angle = angle;
+    obj.userData.r = r;
+    world.add(obj);
+    return obj;
+  };
+
+  const hero = giftBox(1.3, C.red, C.cream);
+  place(hero, Math.PI / 2, 0.2, 0.2);
+  const g2 = giftBox(0.9, C.mint, C.red);
+  g2.position.set(0.95, 0.12, -0.35);
+  g2.rotation.y = 0.7;
+  world.add(g2);
+  const g3 = giftBox(0.62, C.butter, C.blue, 0.8);
+  g3.position.set(-0.95, 0.12, 0.25);
+  g3.rotation.y = -0.4;
+  world.add(g3);
+  const g4 = giftBox(0.5, C.lilac, C.cream);
+  g4.position.set(0.85, 0.85, -0.35);
+  g4.rotation.y = 0.2;
+  world.add(g4);
+
+  // Ящик развёрнут щелью к зрителю в кадре письма: поворот = π/2 − угол на острове
+  const box = place(mailbox(), Math.PI * 0.12, 2.75, Math.PI * 0.38);
+  place(snowman(), Math.PI * 0.82, 2.7, Math.PI * 0.3);
+  // Перед подарками (углы около π/2) ничего не ставим: там проходит взгляд камеры в кадре распаковки
+  [[0.95, 3.25], [2.35, 3.1], [2.95, 2.3], [3.6, 3.1], [4.4, 2.9], [5.2, 3.2], [5.85, 3]].forEach(([a, r], i) => {
+    place(i % 3 === 1 ? lollipop(0.9 + (i % 2) * 0.3, i % 2 ? C.red : C.mint, C.cream) : fir(0.8 + ((i * 37) % 5) / 10), a, r, i);
   });
 
-  // Сахарный снег
-  const snowCount = 260;
-  const snowGeo = new THREE.BufferGeometry();
-  const pos = new Float32Array(snowCount * 3);
-  for (let i = 0; i < snowCount; i++) {
-    pos[i * 3] = (Math.random() - 0.5) * 16;
-    pos[i * 3 + 1] = (Math.random() - 0.5) * 24;
-    pos[i * 3 + 2] = (Math.random() - 0.5) * 8 - 2;
+  // Гирлянда между двумя тростями за подарками
+  const canes = [place(cane(1.9), Math.PI * 1.32, 2.2, 0.4), place(cane(1.9), Math.PI * 1.68, 2.2, 2.6)];
+  const garland = new THREE.Group();
+  world.add(garland);
+  const garlandAngle = Math.PI * 1.5;
+  function setGarland(hues) {
+    garland.clear();
+    const a = canes[0].position.clone().setY(1.95), b = canes[1].position.clone().setY(1.95);
+    const curve = new THREE.QuadraticBezierCurve3(a, a.clone().lerp(b, 0.5).setY(1.2), b);
+    garland.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 40, 0.012, 6), clay('#5b5560')));
+    const list = hues.length ? hues.slice(0, 24) : [0, 140, 200, 40, 300];
+    list.forEach((h, i) => {
+      const p = curve.getPoint((i + 0.5) / list.length);
+      const col = new THREE.Color().setHSL(h / 360, 0.85, 0.62);
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.07, 14, 10), new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 1.2, roughness: 0.3 }));
+      bulb.scale.y = 1.35;
+      bulb.position.copy(p).add(new THREE.Vector3(0, -0.1, 0));
+      bulb.userData.phase = i;
+      garland.add(bulb);
+    });
   }
-  snowGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  setGarland([]);
+
+  // Снег: мягкие хлопья вокруг острова
+  const flakes = 320;
+  const snowGeo = new THREE.BufferGeometry();
+  const sp = new Float32Array(flakes * 3);
+  for (let i = 0; i < flakes; i++) {
+    const a = Math.random() * Math.PI * 2, r = Math.random() * 9;
+    sp.set([Math.cos(a) * r, Math.random() * 12 - 3, Math.sin(a) * r], i * 3);
+  }
+  snowGeo.setAttribute('position', new THREE.BufferAttribute(sp, 3));
   const dot = document.createElement('canvas');
   dot.width = dot.height = 64;
   const dg = dot.getContext('2d');
   const grad = dg.createRadialGradient(32, 32, 0, 32, 32, 32);
   grad.addColorStop(0, 'rgba(255,255,255,1)');
-  grad.addColorStop(0.4, 'rgba(255,243,228,.6)');
-  grad.addColorStop(1, 'rgba(255,243,228,0)');
+  grad.addColorStop(0.5, 'rgba(255,255,255,.8)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
   dg.fillStyle = grad;
   dg.fillRect(0, 0, 64, 64);
-  const snow = new THREE.Points(snowGeo, new THREE.PointsMaterial({ size: 0.12, map: new THREE.CanvasTexture(dot), transparent: true, depthWrite: false, opacity: 0.8 }));
-  scene.add(snow);
+  const snowMat = new THREE.PointsMaterial({ size: 0.13, map: new THREE.CanvasTexture(dot), transparent: true, depthWrite: false });
+  scene.add(new THREE.Points(snowGeo, snowMat));
 
-  // Подарок для режима распаковки и салют из конфет
-  const gift = giftBox();
-  gift.visible = false;
-  scene.add(gift);
-  const burstGeo = new THREE.SphereGeometry(0.09, 12, 8);
-  const burst = new THREE.InstancedMesh(burstGeo, glossy({ color: '#ffffff' }), 90);
-  burst.visible = false;
-  const palette = [CANDY, MINT, BUTTER, LILAC, CREAM].map((c) => new THREE.Color(c));
+  // Салют из конфет при распаковке
+  const burst = new THREE.InstancedMesh(new THREE.SphereGeometry(0.07, 10, 8), candy({ color: '#ffffff' }), 80);
   const bits = [];
-  for (let i = 0; i < 90; i++) {
-    burst.setColorAt(i, palette[i % palette.length]);
-    bits.push({ p: new THREE.Vector3(), v: new THREE.Vector3(), s: 0.6 + Math.random() * 1.2 });
+  const palette = [C.red, C.mint, C.butter, C.lilac, C.blue].map((c) => new THREE.Color(c));
+  for (let i = 0; i < 80; i++) {
+    burst.setColorAt(i, palette[i % 5]);
+    bits.push({ p: new THREE.Vector3(), v: new THREE.Vector3() });
   }
-  scene.add(burst);
+  burst.visible = false;
+  world.add(burst);
 
-  let mode = 'hero', modeT = 0, scroll = 0, tiltX = 0, tiltY = 0, unwrapAt = 0, unwrapDone = null, running = true, bursting = 0;
-  const matrix = new THREE.Matrix4(), quat = new THREE.Quaternion(), scaleV = new THREE.Vector3();
+  // ───── Кадры ─────
+  // angle — угол предмета на острове (его доворачиваем к камере), y — высота цели, dist — отъезд, up — подъём камеры.
+  // С панелью снизу кадр сдвигается вверх смещением проекции, чтобы предмет оставался над ней
+  const SHOTS = {
+    home: { angle: null, y: 0.1, dist: 15, up: 6.5 },
+    letter: { angle: box.userData.angle, r: box.userData.r, y: 1, dist: 6, up: 1.4 },
+    sent: { angle: box.userData.angle, r: box.userData.r, y: 1, dist: 6.8, up: 1.8 },
+    circle: { angle: garlandAngle, r: 2.2, y: 1.5, dist: 5.6, up: 1.2 },
+    santa: { angle: Math.PI / 2, r: 0.2, y: 0.9, dist: 5.4, up: 2.4 },
+    gift: { angle: Math.PI / 2, r: 0.2, y: 0.8, dist: 6.2, up: 2 },
+    ideas: { angle: Math.PI * 0.82, r: 2.7, y: 0.9, dist: 4.6, up: 1.4 },
+    elves: { angle: 2.4, r: 3, y: 0.9, dist: 6, up: 2.4 },
+  };
+  let shot = SHOTS.home, shotName = 'home', sheet = 0, sheetTarget = 0;
+  const cam = { pos: new THREE.Vector3(6, 9, 24), look: new THREE.Vector3(0, 1, 0) };
+  const goal = { pos: new THREE.Vector3(), look: new THREE.Vector3(), rot: 0 };
+  let spin = 0, tiltX = 0, tiltY = 0;
+
+  function aim() {
+    if (shot.angle == null) {
+      goal.look.set(0, shot.y, 0);
+      goal.pos.set(0, shot.y + shot.up, shot.dist);
+      return;
+    }
+    // Остров доворачиваем кратчайшим путём так, чтобы предмет оказался ближе всего к камере
+    const cur = world.rotation.y, want = shot.angle - Math.PI / 2;
+    goal.rot = cur + Math.atan2(Math.sin(want - cur), Math.cos(want - cur));
+    goal.look.set(0, shot.y, shot.r);
+    goal.pos.set(0, shot.y + shot.up, shot.r + shot.dist);
+  }
 
   const resize = () => {
-    const w = window.innerWidth, h = window.innerHeight;
-    renderer.setSize(w, h, false);
-    camera.aspect = w / h;
-    // На узком экране отодвигаем камеру, чтобы конфеты оставались по краям, а не налезали на текст
-    camera.position.z = w / h < 0.7 ? 14 : 11;
+    renderer.setSize(innerWidth, innerHeight, false);
+    camera.aspect = innerWidth / innerHeight;
+    // На узком экране общий план отодвигаем, чтобы остров влезал по ширине
+    camera.zoom = Math.min(1, camera.aspect / 0.95);
     camera.updateProjectionMatrix();
   };
-  window.addEventListener('resize', resize);
+  addEventListener('resize', resize);
   resize();
-
-  window.addEventListener('pointermove', (e) => {
-    tiltX = (e.clientX / window.innerWidth - 0.5) * 2;
-    tiltY = (e.clientY / window.innerHeight - 0.5) * 2;
-  }, { passive: true });
-  window.addEventListener('deviceorientation', (e) => {
+  addEventListener('pointermove', (e) => { tiltX = (e.clientX / innerWidth - 0.5) * 2; tiltY = (e.clientY / innerHeight - 0.5) * 2; }, { passive: true });
+  addEventListener('deviceorientation', (e) => {
     if (e.gamma == null) return;
-    tiltX = Math.max(-1, Math.min(1, e.gamma / 30));
-    tiltY = Math.max(-1, Math.min(1, (e.beta - 40) / 30));
+    tiltX = Math.max(-1, Math.min(1, e.gamma / 25));
+    tiltY = Math.max(-1, Math.min(1, (e.beta - 45) / 25));
   }, { passive: true });
-  document.addEventListener('visibilitychange', () => {
-    running = !document.hidden;
-    if (running) loop();
-  });
 
+  let unwrapAt = 0, unwrapDone = null, bursting = false, flagUp = 0, running = true;
+  document.addEventListener('visibilitychange', () => { running = !document.hidden; if (running) { clock.getDelta(); loop(); } });
   const clock = new THREE.Clock();
-  const ease = (t) => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3);
+  const ease = (x) => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3);
+  const m4 = new THREE.Matrix4();
 
   function loop() {
     if (!running) return;
     requestAnimationFrame(loop);
     const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
-    modeT += ((mode === 'gift' ? 1 : 0) - modeT) * dt * 2.5;
 
-    camera.position.x += (tiltX * 0.5 - camera.position.x) * 0.04;
-    camera.position.y += (-tiltY * 0.35 - camera.position.y) * 0.04;
-    camera.lookAt(0, 0, 0);
+    // Общий план медленно вращается; в остальных кадрах остров стоит, повернув нужный предмет к нам
+    if (shot.angle == null) { spin += dt * 0.08; world.rotation.y += (spin - world.rotation.y) * 0.03; }
+    else { world.rotation.y += (goal.rot - world.rotation.y) * Math.min(1, dt * 2.2); spin = world.rotation.y; }
+    floater.position.y = Math.sin(t * 0.6) * 0.08;
 
-    // Поле конфет уезжает вверх при прокрутке медленнее страницы и разлетается в стороны в режиме подарка
-    field.position.y += (scroll * 0.006 - field.position.y) * 0.1;
-    for (const o of objects) {
-      const u = o.userData;
-      o.rotation.x += u.spin.x * dt;
-      o.rotation.y += u.spin.y * dt;
-      o.rotation.z += u.spin.z * dt;
-      const half = Math.tan((camera.fov * Math.PI) / 360) * (camera.position.z - u.home.z) * camera.aspect;
-      o.position.x = u.home.x * half * (1 + modeT * 0.5);
-      o.position.y = u.home.y + Math.sin(t * 0.7 + u.phase) * 0.18;
-      o.position.z = u.home.z - modeT * 3;
-    }
-    const sp = snowGeo.attributes.position.array;
-    for (let i = 0; i < snowCount; i++) {
-      sp[i * 3 + 1] -= dt * (0.25 + (i % 7) * 0.05);
-      sp[i * 3] += Math.sin(t + i) * dt * 0.08;
-      if (sp[i * 3 + 1] < -12) sp[i * 3 + 1] = 12;
+    // Камера едет к кадру с мягким догоном — переход выглядит как проезд, а не прыжок
+    const k = Math.min(1, dt * 1.8);
+    cam.pos.lerp(goal.pos, k);
+    cam.look.lerp(goal.look, k);
+    camera.position.set(cam.pos.x + tiltX * 0.35, cam.pos.y - tiltY * 0.25, cam.pos.z);
+    camera.lookAt(cam.look);
+    sheet += (sheetTarget - sheet) * k;
+    camera.setViewOffset(innerWidth, innerHeight, 0, innerHeight * 0.26 * sheet, innerWidth, innerHeight);
+
+    for (const b of garland.children) if (b.userData.phase != null) b.material.emissiveIntensity = 0.8 + Math.sin(t * 2.2 + b.userData.phase * 1.7) * 0.6;
+    const p = snowGeo.attributes.position.array;
+    for (let i = 0; i < flakes; i++) {
+      p[i * 3 + 1] -= dt * (0.3 + (i % 5) * 0.06);
+      p[i * 3] += Math.sin(t * 0.7 + i) * dt * 0.06;
+      if (p[i * 3 + 1] < -3) p[i * 3 + 1] = 9;
     }
     snowGeo.attributes.position.needsUpdate = true;
 
-    keyA.position.x = -6 + Math.sin(t * 0.4) * 1.5;
-    keyB.position.y = -2 + Math.cos(t * 0.5) * 1.5;
+    flagUp += ((shotName === 'sent' ? 1 : 0) - flagUp) * Math.min(1, dt * 3);
+    box.userData.flag.rotation.x = (1 - ease(flagUp)) * (Math.PI / 2);
 
-    // Подарок: покачивается в ожидании; после касания трясётся, крышка улетает, ленты падают, изнутри бьёт свет
-    gift.visible = modeT > 0.02;
-    if (gift.visible) {
-      const s = ease(modeT) * (innerWidth / innerHeight < 0.7 ? 1.25 : 1.1);
-      const { lid, bands, glow } = gift.userData;
-      if (!unwrapAt) {
-        gift.scale.setScalar(s);
-        gift.rotation.y = t * 0.5;
-        gift.rotation.x = 0.35 + Math.sin(t * 1.3) * 0.05;
-        gift.position.y = 0.4 + Math.sin(t * 1.6) * 0.12;
-      } else {
-        const k = (performance.now() - unwrapAt) / 1000;
-        gift.rotation.y += dt * (k < 0.7 ? 6 * k : 1);
-        if (k < 0.7) gift.position.x = Math.sin(k * 60) * 0.06 * k;
-        const fly = ease((k - 0.7) / 0.8);
-        lid.position.set(fly * 1.8, 0.72 + fly * 5, fly * 2);
-        lid.rotation.set(fly * 2.4, fly * 1.5, -fly * 1.1);
-        for (const b of bands) b.scale.y = 1 - fly;
-        glow.intensity = k > 0.7 ? Math.max(0, 60 * (1 - (k - 0.7) / 1.6)) : 0;
-        if (k > 0.7 && !bursting) {
-          bursting = 1;
-          burst.visible = true;
-          for (const b of bits) {
-            b.p.set(0, 0.6, 0);
-            const a = Math.random() * Math.PI * 2;
-            b.v.set(Math.cos(a) * (1 + Math.random() * 3), 4 + Math.random() * 5, Math.sin(a) * (1 + Math.random() * 3));
-          }
-        }
-        if (k > 1.6) gift.scale.setScalar(s * Math.max(0, 1 - (k - 1.6) * 1.6));
-        if (k > 2.4 && unwrapDone) {
-          unwrapDone();
-          unwrapDone = null;
+    // Распаковка: подарок дрожит, крышка улетает, ленты опадают, вылетают конфеты
+    const { lid, bands, h: hh } = hero.userData;
+    if (unwrapAt) {
+      const s = (performance.now() - unwrapAt) / 1000;
+      hero.rotation.z = s < 0.8 ? Math.sin(s * 60) * 0.05 * s : 0;
+      const fly = ease((s - 0.8) / 0.9);
+      lid.position.set(fly * 1.4, hh * 0.9 + fly * 4, fly * 1.2);
+      lid.rotation.set(fly * 2.2, fly * 1.2, -fly);
+      for (const band of bands) band.scale.set(1, 1 - fly * 0.98, 1);
+      if (s > 0.8 && !bursting) {
+        bursting = true;
+        burst.visible = true;
+        for (const b of bits) {
+          b.p.copy(hero.position).setY(1.2);
+          const a = Math.random() * Math.PI * 2;
+          b.v.set(Math.cos(a) * (0.8 + Math.random() * 2.2), 4 + Math.random() * 4, Math.sin(a) * (0.8 + Math.random() * 2.2));
         }
       }
+      if (s > 2.6 && unwrapDone) { unwrapDone(); unwrapDone = null; }
     }
     if (bursting) {
-      for (let i = 0; i < bits.length; i++) {
-        const b = bits[i];
-        b.v.y -= dt * 6;
+      bits.forEach((b, i) => {
+        b.v.y -= dt * 7;
         b.p.addScaledVector(b.v, dt);
-        matrix.compose(b.p.clone().add(gift.position), quat, scaleV.setScalar(b.s));
-        burst.setMatrixAt(i, matrix);
-      }
+        if (b.p.y < 0.25) { b.p.y = 0.25; b.v.multiplyScalar(0.4); b.v.y *= -0.5; }
+        burst.setMatrixAt(i, m4.makeTranslation(b.p.x, b.p.y, b.p.z));
+      });
       burst.instanceMatrix.needsUpdate = true;
-      if (bits.every((b) => b.p.y < -10)) {
-        bursting = 0;
-        burst.visible = false;
-      }
     }
     renderer.render(scene, camera);
   }
+
+  // Первый кадр — облёт: камера заходит издалека и сверху
+  aim();
   loop();
 
   return {
-    setScroll(y) { scroll = y; },
-    setMode(m) {
-      if (m === mode) return;
-      mode = m;
-      if (m === 'gift') {
-        unwrapAt = 0;
-        const { lid, bands } = gift.userData;
-        lid.position.set(0, 0.72, 0);
-        lid.rotation.set(0, 0, 0);
-        for (const b of bands) b.scale.y = 1;
-        gift.position.set(0, 0.4, 0);
-      }
+    shot(name, withSheet) {
+      shotName = name;
+      shot = SHOTS[name] || SHOTS.home;
+      sheetTarget = withSheet ? 1 : 0;
+      aim();
+    },
+    garland: setGarland,
+    resetGift() {
+      unwrapAt = 0;
+      bursting = false;
+      burst.visible = false;
+      hero.rotation.z = 0;
+      const { lid, bands, h } = hero.userData;
+      lid.position.set(0, h * 0.9, 0);
+      lid.rotation.set(0, 0, 0);
+      for (const b of bands) b.scale.set(1, 1, 1);
     },
     unwrap() {
-      if (mode !== 'gift') return Promise.resolve();
       unwrapAt = performance.now();
       return new Promise((resolve) => (unwrapDone = resolve));
     },
   };
 }
-
-export const COLORS = { CANDY, CREAM, MINT, BUTTER, LILAC, INK };
