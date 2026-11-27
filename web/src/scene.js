@@ -150,35 +150,127 @@ function lollipop(height, a, b) {
   return shadowy(g);
 }
 
+// Сердечко для печати на конверте и на боку ящика
+function heartShape(size) {
+  const h = new THREE.Shape(), k = size;
+  h.moveTo(0, -0.9 * k);
+  h.bezierCurveTo(-0.15 * k, -0.6 * k, -1 * k, -0.2 * k, -1 * k, 0.25 * k);
+  h.bezierCurveTo(-1 * k, 0.75 * k, -0.35 * k, 0.95 * k, 0, 0.5 * k);
+  h.bezierCurveTo(0.35 * k, 0.95 * k, 1 * k, 0.75 * k, 1 * k, 0.25 * k);
+  h.bezierCurveTo(1 * k, -0.2 * k, 0.15 * k, -0.6 * k, 0, -0.9 * k);
+  return h;
+}
+
+// Почтовый ящик: округлый, как деревенский, с приоткрытой дверцей, из которой торчит письмо.
+// Перед ящика смотрит в +z: в кадре письма остров доворачивает его к камере
 function mailbox() {
   const g = new THREE.Group();
-  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 0.9, 12), clay(C.biscuitDark));
-  post.position.y = 0.45;
+  const W = 0.56, S = 0.26, D = 0.92; // ширина, высота прямой части, длина
+  const arch = (w, s) => {
+    const sh = new THREE.Shape();
+    sh.moveTo(-w / 2, 0);
+    sh.lineTo(w / 2, 0);
+    sh.lineTo(w / 2, s);
+    sh.absarc(0, s, w / 2, 0, Math.PI, false);
+    sh.lineTo(-w / 2, 0);
+    return sh;
+  };
+  const soft = (shape, depth, bevel = 0.035) => {
+    const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 5, curveSegments: 32 });
+    geo.translate(0, 0, -depth / 2);
+    return geo;
+  };
+  // Почтовый голубой: ящик не сливается с красными подарками за ним
+  const red = clay('#7fb0e6', { roughness: 0.5 });
+  const redDeep = clay('#5f93d1', { roughness: 0.5 });
+  const wood = clay(C.biscuitDark, { roughness: 0.9 });
+  const white = clay(C.icing, { roughness: 0.6 });
+
+  // Сугроб и столбик
+  const mound = new THREE.Mesh(new THREE.SphereGeometry(0.34, 32, 16), white);
+  mound.scale.set(1, 0.32, 1);
+  g.add(mound);
+  const post = new THREE.Mesh(new RoundedBoxGeometry(0.13, 0.86, 0.13, 3, 0.03), wood);
+  post.position.y = 0.43;
   g.add(post);
+  const brace = new THREE.Mesh(new RoundedBoxGeometry(0.1, 0.06, 0.52, 3, 0.02), wood);
+  brace.position.y = 0.84;
+  g.add(brace);
+
   const box = new THREE.Group();
-  const red = clay(C.red, { roughness: 0.6 });
-  const body = new THREE.Mesh(new RoundedBoxGeometry(0.5, 0.42, 0.78, 4, 0.08), red);
-  const roof = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.78, 24, 1, false, 0, Math.PI), red);
-  roof.rotation.set(Math.PI / 2, 0, Math.PI / 2);
-  roof.position.y = 0.21;
-  const snow = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.27, 0.82, 24, 1, false, Math.PI * 0.2, Math.PI * 0.6), clay(C.icing, { roughness: 0.6 }));
-  snow.rotation.set(Math.PI / 2, 0, Math.PI / 2);
-  snow.position.y = 0.23;
-  const slot = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.04, 0.02), clay('#7a2a2e'));
-  slot.position.set(0, 0.05, 0.4);
-  box.add(body, roof, snow, slot);
-  box.position.y = 1.05;
+  box.position.y = 0.9;
   g.add(box);
-  // Флажок поднимается, когда письмо отправлено
+  const body = new THREE.Mesh(soft(arch(W, S), D), red);
+  box.add(body);
+  // Задняя стенка темнее — так видна глубина
+  const backPlate = new THREE.Mesh(soft(arch(W * 0.98, S), 0.02, 0.02), redDeep);
+  backPlate.position.z = -D / 2 - 0.03;
+  box.add(backPlate);
+
+  // Дверца на петле снизу, приоткрыта
+  const door = new THREE.Group();
+  door.position.set(0, 0.0, D / 2 + 0.04);
+  door.rotation.x = 0.55;
+  box.add(door);
+  const doorPlate = new THREE.Mesh(soft(arch(W * 1.04, S), 0.03, 0.025), redDeep);
+  doorPlate.position.z = 0.015;
+  door.add(doorPlate);
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.045, 20, 14), candy({ color: C.butter, metalness: 0.6 }));
+  knob.position.set(0, S + 0.14, 0.07);
+  door.add(knob);
+
+  // Конверт торчит из щели над дверцей
+  const env = new THREE.Group();
+  const paper = new THREE.Mesh(new RoundedBoxGeometry(0.34, 0.24, 0.018, 2, 0.008), clay(C.cream, { roughness: 0.7 }));
+  env.add(paper);
+  const flapShape = new THREE.Shape();
+  flapShape.moveTo(-0.17, 0.12); flapShape.lineTo(0.17, 0.12); flapShape.lineTo(0, -0.01); flapShape.lineTo(-0.17, 0.12);
+  const flap = new THREE.Mesh(new THREE.ShapeGeometry(flapShape), clay('#f3e2cd', { side: THREE.DoubleSide }));
+  flap.position.z = 0.011;
+  env.add(flap);
+  const seal = new THREE.Mesh(new THREE.ExtrudeGeometry(heartShape(0.035), { depth: 0.01, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.006, bevelSegments: 2 }), candy({ color: C.red }));
+  seal.position.set(0, 0.0, 0.012);
+  env.add(seal);
+  env.position.set(0.03, S + 0.16, D / 2 + 0.13);
+  env.rotation.set(-0.35, 0.08, -0.14);
+  box.add(env);
+
+  // Снежная шапка по арке с каплями по краю
+  const capShape = new THREE.Shape();
+  capShape.absarc(0, 0, W / 2 + 0.03, 0.3, Math.PI - 0.3, false);
+  capShape.absarc(0, 0, W / 2 + 0.005, Math.PI - 0.3, 0.3, true);
+  const cap = new THREE.Mesh(soft(capShape, D * 0.9, 0.03), white);
+  cap.position.y = S;
+  box.add(cap);
+  for (let i = 0; i < 7; i++) {
+    const a = 0.35 + (i / 6) * (Math.PI - 0.7);
+    const drip = new THREE.Mesh(new THREE.SphereGeometry(0.035 + (i % 2) * 0.012, 14, 10), white);
+    drip.scale.y = 1.5;
+    drip.position.set(Math.cos(a) * (W / 2 + 0.035), S + Math.sin(a) * (W / 2 + 0.02) - 0.03, D / 2 - 0.02 - (i % 3) * 0.02);
+    box.add(drip);
+  }
+
+  // Сердечко на боку
+  const side = new THREE.Mesh(new THREE.ExtrudeGeometry(heartShape(0.07), { depth: 0.012, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.008, bevelSegments: 3 }), clay(C.cream, { roughness: 0.5 }));
+  side.rotation.y = -Math.PI / 2;
+  side.position.set(-W / 2 - 0.04, S * 0.75, 0.05);
+  box.add(side);
+
+  // Флажок на правом боку: шарнир у середины, поднимается, когда письмо отправлено
   const flag = new THREE.Group();
-  const pole = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.36, 0.03), clay(C.butter));
-  pole.position.y = 0.18;
-  const cloth = new THREE.Mesh(new RoundedBoxGeometry(0.03, 0.12, 0.18, 2, 0.01), clay(C.butter));
-  cloth.position.set(0, 0.3, 0.08);
-  flag.add(pole, cloth);
-  flag.position.set(0.27, 0.95, 0.1);
-  flag.rotation.x = Math.PI / 2;
-  g.add(flag);
+  flag.position.set(W / 2 + 0.05, S * 0.6, -0.12);
+  box.add(flag);
+  const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.03, 16), candy({ color: C.butter, metalness: 0.6 }));
+  pin.rotation.z = Math.PI / 2;
+  flag.add(pin);
+  const pole = new THREE.Mesh(new RoundedBoxGeometry(0.025, 0.42, 0.04, 2, 0.01), clay(C.butter, { roughness: 0.5 }));
+  pole.position.set(0.02, 0.19, 0);
+  flag.add(pole);
+  const cloth = new THREE.Mesh(new RoundedBoxGeometry(0.025, 0.13, 0.17, 2, 0.012), clay(C.red, { roughness: 0.5 }));
+  cloth.position.set(0.02, 0.34, 0.075);
+  flag.add(cloth);
+  flag.rotation.x = -Math.PI / 2;
+
   g.userData.flag = flag;
   return shadowy(g);
 }
@@ -207,9 +299,13 @@ function snowman() {
   return shadowy(g);
 }
 
-export function createScene(canvas) {
+// opts.manual — для съёмки аватарки и стартовой анимации бота: время идёт только по step(dt), размер кадра фиксирован,
+// а при opts.period всё движение (поворот острова, снег, гирлянда, покачивание) зацикливается ровно за period секунд
+export function createScene(canvas, opts = {}) {
+  const W = () => opts.width || innerWidth, H = () => opts.height || innerHeight;
+  const P = opts.period, TAU = Math.PI * 2;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setPixelRatio(opts.manual ? 1 : Math.min(window.devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -267,7 +363,8 @@ export function createScene(canvas) {
   world.add(g4);
 
   // Ящик развёрнут щелью к зрителю в кадре письма: поворот = π/2 − угол на острове
-  const box = place(mailbox(), Math.PI * 0.12, 2.75, Math.PI * 0.38);
+  // Вполоборота к зрителю: видны и дверца с письмом, и сердечко на боку
+  const box = place(mailbox(), Math.PI * 0.12, 2.75, Math.PI * 0.38 + 0.5);
   const snowy = place(snowman(), Math.PI * 0.82, 2.7, Math.PI * 0.3);
   const trees = [];
   // Перед подарками (углы около π/2) ничего не ставим: там проходит взгляд камеры в кадре распаковки
@@ -289,7 +386,7 @@ export function createScene(canvas) {
     list.forEach((h, i) => {
       const p = curve.getPoint((i + 0.5) / list.length);
       const col = new THREE.Color().setHSL(h / 360, 0.85, 0.62);
-      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.07, 14, 10), new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 1.2, roughness: 0.3 }));
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.085, 16, 12), new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 1.6, roughness: 0.25 }));
       bulb.scale.y = 1.35;
       bulb.position.copy(p).add(new THREE.Vector3(0, -0.1, 0));
       bulb.userData.phase = i;
@@ -297,6 +394,72 @@ export function createScene(canvas) {
     });
   }
   setGarland([]);
+
+  // ───── Пейзаж: сугробы, дорожка из печенья, фонарики, задний ряд ёлок ─────
+  const at = (a, r, y = 0.14) => new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r);
+  const driftMat = clay(C.icing, { roughness: 0.65 });
+  // Мягкие сугробы в пустых местах — у острова появляется рельеф
+  [[0.5, 1.9, 0.55], [2.0, 2.1, 0.45], [2.75, 3.4, 0.6], [3.3, 1.7, 0.5], [3.95, 3.3, 0.5], [4.7, 1.6, 0.45], [5.55, 2.2, 0.55], [6.1, 1.6, 0.4], [1.2, 3.5, 0.45]].forEach(([a, r, size]) => {
+    const drift = new THREE.Mesh(new THREE.SphereGeometry(size, 32, 16), driftMat);
+    drift.scale.set(1.3, 0.28, 1);
+    drift.position.copy(at(a, r, 0.12));
+    drift.rotation.y = a;
+    drift.receiveShadow = drift.castShadow = true;
+    world.add(drift);
+  });
+  // Дорожка из печенья с белой глазурью по краю: от края острова к подаркам и ветка к почтовому ящику
+  const cookieGeo = new THREE.CylinderGeometry(0.25, 0.26, 0.08, 28);
+  const pipeGeo = new THREE.TorusGeometry(0.2, 0.022, 8, 28);
+  const cookieMat = clay(C.biscuit, { roughness: 0.85 }), pipeMat = clay(C.icing, { roughness: 0.5 });
+  const cookie = (p, i) => {
+    const c = new THREE.Group();
+    const disc = new THREE.Mesh(cookieGeo, cookieMat);
+    const pipe = new THREE.Mesh(pipeGeo, pipeMat);
+    pipe.rotation.x = Math.PI / 2;
+    pipe.position.y = 0.045;
+    c.add(disc, pipe);
+    c.position.copy(p).setY(0.17);
+    c.rotation.y = i;
+    world.add(shadowy(c));
+  };
+  const main = [];
+  for (let r = 3.55; r >= 1.3; r -= 0.56) main.push(at(Math.PI / 2 + Math.sin(r * 2.2) * 0.07, r));
+  main.forEach(cookie);
+  const fork = at(Math.PI / 2, 2.6), mail = at(box.userData.angle, box.userData.r - 0.45);
+  for (let k = 1; k <= 4; k++) cookie(fork.clone().lerp(mail, k / 4.4), k + 9);
+  // Фонарики у дорожки: тёплый свет в холодном снегу
+  const lantern = (a, r) => {
+    const l = new THREE.Group();
+    const dark = clay('#4a4250', { roughness: 0.5 });
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.75, 10), dark);
+    post.position.y = 0.37;
+    const frame = new THREE.Mesh(new RoundedBoxGeometry(0.16, 0.2, 0.16, 2, 0.03), dark);
+    frame.position.y = 0.84;
+    const glow = new THREE.Mesh(new THREE.SphereGeometry(0.075, 18, 12), new THREE.MeshStandardMaterial({ color: '#ffe2a3', emissive: '#ffc864', emissiveIntensity: 2.2 }));
+    glow.position.y = 0.84;
+    glow.scale.set(1, 1.2, 1);
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.1, 4), dark);
+    roof.position.y = 0.99;
+    roof.rotation.y = Math.PI / 4;
+    const hat = new THREE.Mesh(new THREE.SphereGeometry(0.09, 16, 10), driftMat);
+    hat.scale.y = 0.4;
+    hat.position.y = 1.04;
+    const light = new THREE.PointLight('#ffc36b', 1.6, 2.2, 1.5);
+    light.position.y = 0.84;
+    l.add(post, frame, glow, roof, hat, light);
+    l.position.copy(at(a, r, 0.12));
+    l.scale.setScalar(1.35);
+    // Рамка «стеклянная»: светящийся шар виден сквозь неё, поэтому делаем рамку чуть меньше по бокам
+    frame.scale.set(1, 1, 1);
+    frame.material = frame.material.clone();
+    frame.material.transparent = true;
+    frame.material.opacity = 0.35;
+    world.add(shadowy(l));
+  };
+  lantern(Math.PI / 2 + 0.34, 2.95);
+  lantern(Math.PI / 2 - 0.3, 1.85);
+  // Задний ряд ёлок за гирляндой — у сцены появляется глубина
+  [[3.95, 3.55, 1.25], [4.55, 3.6, 1.45], [5.0, 3.55, 1.15], [5.6, 3.45, 1.35]].forEach(([a, r, h], i) => place(fir(h), a, r, i * 2));
 
   // Снег: мягкие хлопья вокруг острова
   const flakes = 320;
@@ -335,7 +498,10 @@ export function createScene(canvas) {
   // С панелью снизу кадр сдвигается вверх смещением проекции, чтобы предмет оставался над ней
   const SHOTS = {
     home: { angle: null, y: 0.3, dist: 12.5, up: 5.6 },
-    letter: { angle: box.userData.angle, r: box.userData.r, y: 1, dist: 6, up: 1.4 },
+    // Кадры для оформления бота: аватарка и стартовая анимация
+    avatar: { angle: Math.PI / 2, r: 0.2, y: 0.95, dist: 4.6, up: 1.7 },
+    poster: { angle: null, y: 0.2, dist: 13, up: 5.4 },
+    letter: { angle: box.userData.angle, r: box.userData.r, y: 1.15, dist: 4.6, up: 1.2 },
     sent: { angle: box.userData.angle, r: box.userData.r, y: 1, dist: 6.8, up: 1.8 },
     circle: { angle: garlandAngle, r: 2.2, y: 1.5, dist: 5.6, up: 1.2 },
     santa: { angle: Math.PI / 2, r: 0.2, y: 0.9, dist: 5.4, up: 2.4 },
@@ -419,8 +585,8 @@ export function createScene(canvas) {
   });
 
   const resize = () => {
-    renderer.setSize(innerWidth, innerHeight, false);
-    camera.aspect = innerWidth / innerHeight;
+    renderer.setSize(W(), H(), false);
+    camera.aspect = W() / H();
     // На узком экране общий план отодвигаем, чтобы остров влезал по ширине
     camera.zoom = Math.min(1, camera.aspect / 0.95);
     camera.updateProjectionMatrix();
@@ -435,7 +601,8 @@ export function createScene(canvas) {
   }, { passive: true });
 
   let unwrapAt = 0, unwrapDone = null, bursting = false, flagUp = 0, running = true;
-  document.addEventListener('visibilitychange', () => { running = !document.hidden; if (running) { clock.getDelta(); loop(); } });
+  document.addEventListener('visibilitychange', () => { if (opts.manual) return; running = !document.hidden; if (running) { clock.getDelta(); loop(); } });
+  let elapsed = 0;
   const clock = new THREE.Clock();
   const ease = (x) => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3);
   const m4 = new THREE.Matrix4();
@@ -443,12 +610,18 @@ export function createScene(canvas) {
   function loop() {
     if (!running) return;
     requestAnimationFrame(loop);
-    const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
+    frame(Math.min(clock.getDelta(), 0.05));
+  }
+
+  function frame(dt) {
+    elapsed += dt;
+    const t = elapsed;
 
     // Общий план медленно вращается; в остальных кадрах остров стоит, повернув нужный предмет к нам
-    if (shot.angle == null) { if (!drag?.moved) spin += dt * 0.08; world.rotation.y += (spin - world.rotation.y) * (drag?.moved ? 0.25 : 0.03); }
+    if (shot.angle == null) { if (!drag?.moved) spin += dt * (P ? TAU / P : 0.08); world.rotation.y += (spin - world.rotation.y) * (drag?.moved ? 0.25 : 0.03); }
     else { world.rotation.y += (goal.rot - world.rotation.y) * Math.min(1, dt * 2.2); spin = world.rotation.y; }
-    floater.position.y = Math.sin(t * 0.6) * 0.08;
+    if (opts.manual) world.rotation.y = shot.angle == null ? spin : goal.rot;
+    floater.position.y = Math.sin(P ? (t * TAU) / P : t * 0.6) * 0.08;
 
     // Камера едет к кадру с мягким догоном — переход выглядит как проезд, а не прыжок
     const k = Math.min(1, dt * 1.8);
@@ -457,19 +630,19 @@ export function createScene(canvas) {
     camera.position.set(cam.pos.x + tiltX * 0.35, cam.pos.y - tiltY * 0.25, cam.pos.z);
     camera.lookAt(cam.look);
     sheet += (sheetTarget - sheet) * k;
-    camera.setViewOffset(innerWidth, innerHeight, 0, innerHeight * 0.26 * sheet, innerWidth, innerHeight);
+    camera.setViewOffset(W(), H(), 0, H() * 0.26 * sheet, W(), H());
 
-    for (const b of garland.children) if (b.userData.phase != null) b.material.emissiveIntensity = 0.8 + Math.sin(t * 2.2 + b.userData.phase * 1.7) * 0.6;
+    for (const b of garland.children) if (b.userData.phase != null) b.material.emissiveIntensity = 0.8 + Math.sin((P ? (t * TAU * 3) / P : t * 2.2) + b.userData.phase * 1.7) * 0.6;
     const p = snowGeo.attributes.position.array;
     for (let i = 0; i < flakes; i++) {
-      p[i * 3 + 1] -= dt * (0.3 + (i % 5) * 0.06);
-      p[i * 3] += Math.sin(t * 0.7 + i) * dt * 0.06;
+      p[i * 3 + 1] -= dt * (P ? 12 / P : 0.3 + (i % 5) * 0.06);
+      if (!P) p[i * 3] += Math.sin(t * 0.7 + i) * dt * 0.06;
       if (p[i * 3 + 1] < -3) p[i * 3 + 1] = 9;
     }
     snowGeo.attributes.position.needsUpdate = true;
 
     flagUp += ((shotName === 'sent' || spots.letter.hop ? 1 : 0) - flagUp) * Math.min(1, dt * 3);
-    box.userData.flag.rotation.x = (1 - ease(flagUp)) * (Math.PI / 2);
+    box.userData.flag.rotation.x = -(1 - ease(flagUp)) * (Math.PI / 2);
 
     // Распаковка: подарок дрожит, крышка улетает, ленты опадают, вылетают конфеты
     const { lid, bands, h: hh } = hero.userData;
@@ -543,9 +716,16 @@ export function createScene(canvas) {
 
   // Первый кадр — облёт: камера заходит издалека и сверху
   aim();
-  loop();
+  if (opts.manual) {
+    cam.pos.copy(goal.pos);
+    cam.look.copy(goal.look);
+  } else loop();
 
   return {
+    // Съёмка: шаг времени и мгновенный переход камеры в кадр
+    step: frame,
+    snap() { cam.pos.copy(goal.pos); cam.look.copy(goal.look); sheet = sheetTarget; },
+    camera,
     shot(name, withSheet) {
       shotName = name;
       shot = SHOTS[name] || SHOTS.home;

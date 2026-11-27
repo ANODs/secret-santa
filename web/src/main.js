@@ -507,6 +507,12 @@ scene.onPick((id) => {
   setTimeout(() => go(...to), 420);
 });
 
+// Осмотр сцены без интерфейса для работы над островом: ?shot=letter, ?shot=home и т. п. (только вне Telegram)
+if (!inTelegram && params.get('shot')) {
+  scene.shot(params.get('shot'), false);
+  throw new Error('shot preview');
+}
+
 // ───── Старт ─────
 // startapp из ссылки t.me/бот?startapp=… или ?go=… из кнопки бота
 const start = tg?.initDataUnsafe?.start_param || params.get('go') || 'home';
