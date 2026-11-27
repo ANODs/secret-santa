@@ -187,3 +187,22 @@ ol.how span { color: var(--muted); font-size: 14px; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .confetti { position: fixed; inset: 0; pointer-events: none; z-index: 20; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
+
+/* ───── Заставка ───── */
+#splash { position: fixed; inset: 0; z-index: 60; display: grid; place-content: center; text-align: center; background: linear-gradient(180deg, #d7e6f7, #e9f0f8 45%, #fbf3ea); transition: opacity 0.8s var(--out), transform 0.8s var(--out); }
+#splash p { font: 800 12px/1 var(--sans); letter-spacing: 0.24em; text-transform: uppercase; color: var(--muted); margin: 0 0 12px; animation: fade 1s both; }
+#splash h1 { font: italic 600 clamp(44px, 13vw, 72px)/0.95 var(--serif); margin: 0; color: var(--ink); animation: fade 1s 0.1s both; }
+#splash h1 em { font-style: normal; color: var(--red); }
+#splash i { display: block; width: 26px; height: 26px; margin: 28px auto 0; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--red); animation: spin 0.8s linear infinite; }
+#splash.gone { opacity: 0; transform: scale(1.04); pointer-events: none; }
+
+/* ───── Подопечный и анкета ───── */
+.who { display: flex; align-items: center; gap: 14px; margin: 18px 0 6px; }
+.who img, .who .dot { flex: none; width: 56px; height: 56px; border-radius: 50%; object-fit: cover; font-size: 22px; }
+.who b { display: block; font: italic 600 26px/1.1 var(--serif); }
+.who span { color: var(--muted); font-size: 14px; }
+.big-who { margin-top: 4px; }
+.big-who img, .big-who .dot { width: 68px; height: 68px; }
+.big-who b { font-size: 30px; }
+.hint-box { margin: 12px 0 0; padding: 12px 14px; border-radius: 16px; background: rgba(242, 181, 68, 0.14); color: #8a5a12; font-size: 14px; }
+.facts a { color: var(--mint); font-weight: 700; word-break: break-word; }

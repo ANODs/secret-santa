@@ -165,7 +165,6 @@ SCREENS.home = async () => {
   ]);
 
   app.innerHTML = `
-    <div class="hero"><p class="eyebrow">${T.eyebrow}</p><h1 class="title">${T.title}</h1><p class="hint">${T.hint}</p></div>
     <div class="dock"><div class="status">${status}</div>${cta}</div>`;
   on('[data-pair]', (e, el) => go('pair', +el.dataset.pair));
   on('[data-letter]', (e, el) => go('letter', el.dataset.letter));
@@ -179,44 +178,86 @@ SCREENS.how = async () => {
     <ol class="how">${T.rules.map(([b, s]) => `<li><b>${b}</b><span>${s}</span></li>`).join('')}</ol>`);
 };
 
-// ───── Письмо ─────
+// ───── Анкета ─────
+// Санта узнает о человеке только то, что тот напишет здесь, поэтому анкета подробная, но каждый шаг короткий.
+// Обязательны письмо, форматы и умения; остальное по желанию
+const ABOUT_STEPS = () => [
+  { title: T.a1, sub: T.a1sub, fields: [['name', T.fName, T.fNamePh], ['city', T.fCity, T.fCityPh], ['work', T.fWork, T.fWorkPh]] },
+  { title: T.a2, sub: T.a2sub, fields: [['likes', T.fLikes, T.fLikesPh, 'card'], ['music', T.fMusic, T.fMusicPh], ['watch', T.fWatch, T.fWatchPh], ['joys', T.fJoys, T.fJoysPh]] },
+  { title: T.a3, sub: T.a3sub, fields: [['year', T.fYear, T.fYearPh, 'area'], ['dream', T.fDream, T.fDreamPh, 'area']] },
+  { title: T.l1, sub: T.l1sub, fields: [['wish', '', T.wishPh, 'card-area']] },
+  { title: T.a5, sub: T.a5sub, fields: [['friends', T.fFriends, T.fFriendsPh, 'area'], ['links', T.fLinks, T.fLinksPh, 'area']] },
+  { title: T.l2, sub: T.l2sub, chips: 'formats' },
+  { title: T.l3, sub: T.l3sub, chips: 'skills', fields: [['avoid', T.avoid, T.avoidPh, 'card']] },
+  { title: T.l4, consent: true },
+];
+
 SCREENS.letter = async (circleId) => {
   scene.shot('letter', true);
   loading();
   const circle = await api('GET', `circle/${circleId}`);
   me ||= await api('GET', 'me');
   const key = `draft:${circleId}`;
-  const card = circle.card || store.get(key) || store.get('draft:last') || { wish: '', likes: '', avoid: '', formats: [], skills: [] };
-  let step = 0, dm = !!circle.card;
+  const empty = { wish: '', likes: '', avoid: '', formats: [], skills: [], about: {} };
+  const card = { ...empty, ...(circle.card || store.get(key) || store.get('draft:last') || {}) };
+  card.about = { ...(card.about || {}) };
+  if (!card.about.name) card.about.name = (tg?.initDataUnsafe?.user?.first_name || me.user.name || '').split(' ')[0];
+  const steps = ABOUT_STEPS();
+  let step = 0, agreed = !!circle.card;
   const save = () => { store.set(key, card); store.set('draft:last', card); };
-  const ok = () => [card.wish.trim().length >= 20, card.formats.length, card.skills.length, me.user.username && dm][step];
-  const chips = (field) => `<div class="chips">${FORMAT_IDS.map((id) => `<button class="chip ${card[field].includes(id) ? 'on' : ''}" data-f="${id}">${icon(id, 18)}${esc(F[id].name)}</button>`).join('')}</div>`;
+  const get = (k) => (k in empty ? card[k] : card.about[k]) || '';
+  const put = (k, v) => { if (k in empty) card[k] = v; else card.about[k] = v; save(); };
+  const ok = () => {
+    const st = steps[step];
+    if (st.fields?.some(([k]) => k === 'wish')) return card.wish.trim().length >= 20;
+    if (st.chips) return card[st.chips].length > 0;
+    if (st.consent) return !!me.user.username && agreed;
+    return true;
+  };
 
   const render = () => {
-    const bar = `<div class="progress">${[0, 1, 2, 3].map((i) => `<i class="${i <= step ? 'on' : ''}"></i>`).join('')}</div>`;
-    const body = [
-      () => `<h1>${T.l1}</h1><label class="field"><textarea id="wish" maxlength="1200" placeholder="${esc(T.wishPh)}">${esc(card.wish)}</textarea></label>
-        <label class="field"><span>${T.likes}</span><input type="text" id="likes" maxlength="600" placeholder="${esc(T.likesPh)}" value="${esc(card.likes)}"></label>`,
-      () => `<h1 style="margin-bottom:18px">${T.l2}</h1>${chips('formats')}`,
-      () => `<h1 style="margin-bottom:18px">${T.l3}</h1>${chips('skills')}<label class="field" style="margin-top:18px"><span>${T.avoid}</span><textarea class="short" id="avoid" maxlength="400" placeholder="${esc(T.avoidPh)}">${esc(card.avoid)}</textarea></label>`,
-      () => `<h1>${T.l4}</h1><p class="sub">${T.l4sub}</p>
-        <div style="margin:22px 0 6px">${me.user.username ? `<span class="user">@${esc(me.user.username)}</span>` : `<p class="warn">${T.noUsername}</p>`}</div>
-        <div class="check ${dm ? 'on' : ''}" id="dm"><i></i><div><b>${T.dmOpen}</b><p class="sub" style="font-size:13px">${T.dmHint}</p></div></div>
-        ${circle.card ? `<div class="center"><button class="link" id="leave">${T.leave}</button></div>` : ''}`,
-    ][step]();
-    sheet('letter', bar + body, `<button class="btn ${step === 3 ? 'red' : ''}" id="next" ${ok() ? '' : 'disabled'}>${step === 3 ? (circle.card ? T.save : T.send) : T.next}</button>`, step > 0);
-    const next = $('#next'), refresh = () => { next.disabled = !ok(); };
-    const bind = (id, field) => { const el = $(id); if (el) el.oninput = () => { card[field] = el.value; save(); refresh(); }; };
-    bind('#wish', 'wish'); bind('#likes', 'likes'); bind('#avoid', 'avoid');
+    const st = steps[step];
+    const bar = `<div class="progress">${steps.map((_, i) => `<i class="${i <= step ? 'on' : ''}"></i>`).join('')}</div>`;
+    const field = ([k, label, ph, kind]) => {
+      const area = kind === 'area' || kind === 'card-area';
+      const max = { wish: 1200, likes: 600, avoid: 400 }[k] || (area ? 800 : 400);
+      const input = area
+        ? `<textarea data-k="${k}" class="${kind === 'card-area' ? '' : 'short'}" maxlength="${max}" placeholder="${esc(ph)}">${esc(get(k))}</textarea>`
+        : `<input type="text" data-k="${k}" maxlength="${max}" placeholder="${esc(ph)}" value="${esc(get(k))}">`;
+      return `<label class="field">${label ? `<span>${label}</span>` : ''}${input}</label>`;
+    };
+    const chips = st.chips ? `<div class="chips" style="margin-top:14px">${FORMAT_IDS.map((id) => `<button class="chip ${card[st.chips].includes(id) ? 'on' : ''}" data-f="${id}">${icon(id, 18)}${esc(F[id].name)}</button>`).join('')}</div>` : '';
+    const consent = st.consent ? `
+      <div class="who">
+        ${tg?.initDataUnsafe?.user?.photo_url ? `<img src="${esc(tg.initDataUnsafe.user.photo_url)}" alt="">` : dot(me.user.id, [...(card.about.name || '?')][0])}
+        <div><b>${esc(card.about.name || me.user.name)}</b>${me.user.username ? `<span>@${esc(me.user.username)}</span>` : ''}</div>
+      </div>
+      ${me.user.username ? '' : `<p class="warn">${T.noUsername}</p>`}
+      <ol class="how" style="margin-top:18px"><li><b>${T.c1}</b><span>${T.c1s}</span></li><li><b>${T.c2}</b><span>${T.c2s}</span></li><li><b>${T.c3}</b><span>${T.c3s}</span></li></ol>
+      <div class="check ${agreed ? 'on' : ''}" id="agree"><i></i><div><b>${T.agree}</b></div></div>
+      ${circle.card ? `<div class="center"><button class="link" id="leave">${T.leave}</button></div>` : ''}` : '';
+    const last = step === steps.length - 1;
+    const optional = !ok() ? '' : st.fields && !st.fields.some(([k]) => k === 'wish') && !st.chips && !st.fields.some(([k]) => get(k)) ? T.skip : '';
+    sheet('letter', `${bar}<p class="eyebrow" style="text-align:left">${step + 1} / ${steps.length}</p><h1>${st.title}</h1>${st.sub ? `<p class="sub">${st.sub}</p>` : ''}${(st.fields || []).filter(() => !st.chips).map(field).join('')}${chips}${st.chips && st.fields ? st.fields.map(field).join('') : ''}${consent}`,
+      `<div class="btns" style="margin:0">${step ? '<button class="btn soft" id="prev" style="flex:0 0 54px;padding:0">←</button>' : ''}<button class="btn ${last ? 'red' : ''}" id="next" ${ok() ? '' : 'disabled'}>${last ? (circle.card ? T.save : T.send) : optional || T.next}</button></div>`, true);
+    const next = $('#next');
+    const refresh = () => {
+      next.disabled = !ok();
+      if (!last && st.fields && !st.chips && !st.fields.some(([k]) => k === 'wish')) next.textContent = st.fields.some(([k]) => get(k)) ? T.next : T.skip;
+    };
+    app.querySelectorAll('[data-k]').forEach((el) => { el.oninput = () => { put(el.dataset.k, el.value); refresh(); }; });
+    const firstEmpty = [...app.querySelectorAll('[data-k]')].find((el) => !el.value);
+    if (firstEmpty && step < 4) setTimeout(() => firstEmpty.focus({ preventScroll: true }), 450);
     on('[data-f]', (e, el) => {
-      const field = step === 1 ? 'formats' : 'skills', id = el.dataset.f;
-      card[field] = card[field].includes(id) ? card[field].filter((x) => x !== id) : [...card[field], id];
+      const id = el.dataset.f, list = card[st.chips];
+      card[st.chips] = list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
       el.classList.toggle('on');
       haptic('soft');
       save();
       refresh();
     });
-    on('#dm', (e, el) => { dm = !dm; el.classList.toggle('on'); haptic('soft'); refresh(); });
+    on('#agree', (e, el) => { agreed = !agreed; el.classList.toggle('on'); haptic('soft'); refresh(); });
+    on('#prev', () => { step--; render(); });
     on('#leave', async () => {
       if (!(await confirmBox(T.leaveConfirm))) return;
       await api('POST', `circle/${circleId}/leave`).catch(fail);
@@ -224,7 +265,7 @@ SCREENS.letter = async (circleId) => {
     });
     next.onclick = async () => {
       haptic('light');
-      if (step < 3) { step++; return render(); }
+      if (!last) { step++; return render(); }
       next.disabled = true;
       try {
         await api('POST', `circle/${circleId}/card`, { card });
@@ -233,12 +274,11 @@ SCREENS.letter = async (circleId) => {
       } catch (e) {
         next.disabled = false;
         fail(e);
-        const to = { wish_short: 0, no_formats: 1, no_skills: 2 }[e.code];
+        const to = { wish_short: 3, no_formats: 5, no_skills: 6 }[e.code];
         if (to != null) { step = to; render(); }
       }
     };
   };
-  // Вернулись назад из шага письма — шагаем по форме, а не уходим с экрана
   render();
 };
 
@@ -357,22 +397,41 @@ const kindIcon = { note: 'letter', link: 'quest' };
 const mediaIcon = { video: 'video', video_note: 'video', animation: 'animation', audio: 'song', voice: 'tale', photo: 'art', document: 'zine' };
 const itemsHtml = (items, removable) => `<div class="items">${items.map((i) => `<div class="item">${icon(i.kind === 'media' ? mediaIcon[i.type] : kindIcon[i.kind], 20)}<div class="grow">${i.title ? `<b>${esc(i.title)}</b>` : ''}${i.kind === 'link' ? `<p><a href="${esc(i.body)}" data-href="${esc(i.body)}">${esc(i.body)}</a></p>` : `<p${i.kind === 'media' ? ' class="sub"' : ''}>${esc(i.body || i.type)}</p>`}</div>${removable ? `<button class="x" data-del="${i.id}">×</button>` : ''}</div>`).join('')}</div>`;
 const bindLinks = () => on('[data-href]', (e, el) => { e.preventDefault(); openLink(el.dataset.href); });
-const revealHtml = (p, title) => (p.reveal ? `<div class="reveal">${dot(p.code + 3, [...p.reveal.name][0])}<p class="eyebrow">${title}</p><div class="big">${esc(p.reveal.name)}</div>${p.reveal.username ? `<p class="sub">@${esc(p.reveal.username)}</p><div class="btns"><button class="btn red" data-dm="${esc(p.reveal.username)}">${T.dm}</button></div>` : ''}</div>` : '');
+// Санта видит подписанного подопечного только если тот сам подписал подарок
+const revealHtml = (p) => (p.reveal ? `<div class="reveal">${dot(p.code + 3, [...p.reveal.name][0])}<p class="eyebrow">${T.reveal}</p><div class="big">${esc(p.reveal.name)}</div>${p.reveal.username ? `<p class="sub">@${esc(p.reveal.username)}</p><div class="btns"><button class="btn red" data-dm="${esc(p.reveal.username)}">${T.dm}</button></div>` : ''}</div>` : `<div class="reveal">${dot(p.code + 3, '?')}<p class="eyebrow">${T.yourSanta}</p><div class="big">${T.stayedSecret}</div><p class="sub">${T.stayedSecretSub}</p></div>`);
+
+// Анкета подопечного глазами Санты: всё, что тот рассказал о себе, кликабельные ссылки
+const linkify = (text) => esc(text).replace(/(https?:\/\/[^\s<]+|t\.me\/[^\s<]+|@[A-Za-z0-9_]{4,32})/g, (m) => {
+  const url = m.startsWith('@') ? `https://t.me/${m.slice(1)}` : m.startsWith('http') ? m : `https://${m}`;
+  return `<a href="${url}" data-href="${url}">${m}</a>`;
+});
+function profileHtml(p) {
+  const L = p.letter || { about: {}, formats: [] }, A = L.about || {}, w = p.ward || {};
+  const rows = [['city', T.pCity], ['work', T.pWork], ['likes', T.pLikes, L.likes], ['music', T.pMusic], ['watch', T.pWatch], ['joys', T.pJoys], ['year', T.pYear], ['dream', T.pDream], ['friends', T.pFriends], ['links', T.pLinks]]
+    .map(([k, label, v]) => [label, v ?? A[k]]).filter(([, v]) => v);
+  return `
+    <div class="who big-who">
+      ${w.photo ? `<img src="${esc(w.photo)}" alt="">` : dot(p.code, [...(p.name || '?')][0])}
+      <div><p class="eyebrow" style="text-align:left;margin:0 0 4px">${T.youAreSanta}</p><b>${esc(p.name)}</b>${w.username ? `<span>@${esc(w.username)}${w.name && w.name !== p.name ? ` · ${esc(w.name)}` : ''}</span>` : ''}</div>
+    </div>
+    <p class="hint-box">${T.secretHint}</p>
+    <p class="label">${T.letterOf}</p>
+    <p class="letter">${esc(L.wish)}</p>
+    <div class="facts">
+      <div><b>${T.wants}</b><div class="tags">${(L.formats || []).map((f) => `<span class="tag">${icon(f, 14)}${esc(F[f]?.name || f)}</span>`).join('')}</div></div>
+      ${rows.map(([label, v]) => `<div><b>${label}</b>${linkify(v)}</div>`).join('')}
+      ${L.avoid ? `<div><b>${T.avoidL}</b>${esc(L.avoid)}</div>` : ''}
+    </div>`;
+}
 
 function santaView(p) {
   const active = p.status === 'active';
-  const L = p.letter || { wish: '', likes: '', avoid: '', formats: [] };
+  const L = p.letter || { formats: [] };
   sheet('santa', `
-    ${p.reveal ? revealHtml(p, T.revealS) + (p.thanks ? `<p class="letter center" style="margin-top:14px">«${esc(p.thanks)}»</p>` : '') + '<p class="label"></p>' : ''}
-    <p class="eyebrow" style="text-align:left">${T.youAreSanta}</p>
-    <h1>${esc(p.name)}</h1>
-    <p class="sub">${esc(p.circle.world ? T.world : p.circle.name)} · ${date(p.circle.gift_by)}</p>
-    <p class="letter" style="margin-top:18px">${esc(L.wish)}</p>
-    <div class="facts">
-      <div><b>${T.wants}</b><div class="tags">${L.formats.map((f) => `<span class="tag">${icon(f, 14)}${esc(F[f]?.name || f)}</span>`).join('')}</div></div>
-      ${L.likes ? `<div><b>${T.interests}</b>${esc(L.likes)}</div>` : ''}${L.avoid ? `<div><b>${T.avoidL}</b>${esc(L.avoid)}</div>` : ''}
-    </div>
-    ${active ? `<p class="label">${T.ideasFor}</p><div class="ideas">${L.formats.filter((f) => F[f]).map((f) => `<div class="idea" data-idea="${f}">${icon(f, 22)}<b>${esc(F[f].name)}</b><span>${esc(F[f].time)}</span></div>`).join('')}</div>
+    ${p.status === 'opened' ? `<div class="reveal"><p class="eyebrow">${T.openedSub}</p>${p.thanks ? `<p class="letter center">«${esc(p.thanks)}»</p>` : `<p class="sub">${p.signed ? T.openedSigned : T.openedSecret}</p>`}</div><p class="label"></p>` : ''}
+    ${profileHtml(p)}
+    <p class="sub" style="margin-top:14px">${esc(p.circle.world ? T.world : p.circle.name)} · ${T.giftAt.toLowerCase()} ${date(p.circle.gift_by)}</p>
+    ${active ? `<p class="label">${T.ideasFor}</p><div class="ideas">${(L.formats || []).filter((f) => F[f]).map((f) => `<div class="idea" data-idea="${f}">${icon(f, 22)}<b>${esc(F[f].name)}</b><span>${esc(F[f].time)}</span></div>`).join('')}</div>
       <p class="label">${T.gift}</p><div class="steps">${T.progress.map((s, i) => `<button class="${i <= p.progress ? 'on' : ''}" data-p="${i}">${s}</button>`).join('')}</div>` : `<p class="label">${T.gift} · ${p.status === 'opened' ? T.openedSub : T.wrapped}</p>`}
     <div style="margin-top:10px">${p.items?.length ? itemsHtml(p.items, active) : active ? `<p class="sub">${T.giftEmpty}</p>` : ''}</div>
     ${active ? `<div class="adder"><button data-add="note">${icon('letter', 20)}${T.addNote}</button><button data-add="link">${icon('quest', 20)}${T.addLink}</button><button data-add="file">${icon('video', 20)}${T.addFile}</button></div><div id="drawer"></div>` : ''}
@@ -382,7 +441,6 @@ function santaView(p) {
   bindChat(p);
   bindLinks();
   on('[data-idea]', (e, el) => go('idea', el.dataset.idea));
-  on('[data-dm]', (e, el) => openLink(`https://t.me/${el.dataset.dm}`));
   const keep = (fn) => async (...a) => { const y = scrollY; await fn(...a); window.scrollTo(0, y); };
   on('[data-p]', keep(async (e, el) => { haptic('soft'); try { santaView(await api('POST', `pair/${p.id}/progress`, { value: +el.dataset.p })); } catch (err) { fail(err); } }));
   on('[data-del]', keep(async (e, el) => { try { santaView(await api('POST', `pair/${p.id}/item/delete`, { id: +el.dataset.del })); } catch (err) { fail(err); } }));
@@ -403,9 +461,18 @@ function santaView(p) {
       try { santaView(await api('POST', `pair/${p.id}/item`, { kind, body: $('#nb').value, title: $('#nt')?.value || '' })); haptic('success'); } catch (err) { fail(err); }
     });
   });
-  on('#wrap', async () => {
-    if (!(await confirmBox(T.wrapConfirm))) return;
-    try { santaView(await api('POST', `pair/${p.id}/deliver`)); haptic('success'); celebrate(); } catch (err) { fail(err); }
+  // Упаковка: по умолчанию подарок анонимный; подписать — осознанный выбор Санты
+  on('#wrap', () => {
+    let sign = false;
+    const box = app.querySelector('.cta > div');
+    box.innerHTML = `<div class="check" id="sign" style="margin:0 0 10px;background:#fff"><i></i><div><b>${T.sign}</b><p class="sub" style="font-size:13px">${T.signSub(esc(p.name))}</p></div></div>
+      <div class="btns" style="margin:0"><button class="btn soft" id="cancel" style="flex:0 0 54px;padding:0">×</button><button class="btn red" id="pack">${T.wrapNow}</button></div>`;
+    haptic('light');
+    on('#sign', (e, el) => { sign = !sign; el.classList.toggle('on'); haptic('soft'); });
+    on('#cancel', () => santaView(p));
+    on('#pack', async () => {
+      try { santaView(await api('POST', `pair/${p.id}/deliver`, { sign })); haptic('success'); celebrate(); } catch (err) { fail(err); }
+    });
   });
   on('#drop', async () => {
     if (!(await confirmBox(T.dropConfirm))) return;
@@ -438,8 +505,7 @@ function wardView(p) {
   document.getElementById('scene').onclick = null;
   const opened = p.status === 'opened', s = scale(p);
   sheet(opened ? 'gift' : 'santa', `
-    ${opened ? revealHtml(p, T.reveal) : `<p class="eyebrow" style="text-align:left">${T.yourSanta}</p><h1>${s === 6 ? T.orphanW : T.progressWard[s]}</h1><div style="margin:12px 0">${lights(p)}</div>${countdown(p.circle.gift_by)}`}
-    <p class="sub ${opened ? 'center' : ''}" style="margin-top:12px">${T.wardIs} <b>${esc(p.name)}</b></p>
+    ${opened ? revealHtml(p) : `<p class="eyebrow" style="text-align:left">${T.yourSanta}</p><h1>${s === 6 ? T.orphanW : T.progressWard[s]}</h1><div style="margin:12px 0">${lights(p)}</div>${countdown(p.circle.gift_by)}<p class="sub center">${T.secretWard}</p>`}
     ${opened ? `<p class="label">${T.gift}</p>${itemsHtml(p.items || [], false)}${p.items?.some((i) => i.kind === 'media') ? `<p class="sub" style="margin-top:8px">${T.files} · <button class="link" id="resend">${T.resend}</button></p>` : ''}
       <p class="label">${p.thanks ? T.thanksSent : T.thanks}</p>${p.thanks ? `<p class="letter">${esc(p.thanks)}</p>` : `<textarea class="short" id="ty" maxlength="1500" placeholder="${esc(T.thanksPh)}"></textarea><div class="btns"><button class="btn" id="tyb">${T.thanks}</button></div>`}` : ''}
     ${chatBlock(p)}
@@ -512,6 +578,13 @@ scene.onPick((id) => {
 if (!inTelegram && params.get('shot')) {
   scene.shot(params.get('shot'), false);
   throw new Error('shot preview');
+}
+
+// Заставка: остров строится за первые доли секунды, поэтому через 1,2 с она растворяется, открывая его
+const splash = document.getElementById('splash');
+if (splash) {
+  if (lang === 'en') splash.innerHTML = `<p>${T.eyebrow}</p><h1>${T.title}</h1><i></i>`;
+  setTimeout(() => { splash.classList.add('gone'); setTimeout(() => splash.remove(), 900); }, 1200);
 }
 
 // ───── Старт ─────

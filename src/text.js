@@ -14,28 +14,30 @@ export const TEXT = {
 
 Напиши письмо: что тебя радует и какой подарок ты бы хотел. После жеребьёвки получишь подопечного и сделаешь подарок ему: видео с друзьями, трек, квест-сайт, комикс. Вложенный вечер вместо денег.
 
-Всё анонимно, пока подарок не откроют. Потом вы получите контакты друг друга.`,
+Санта узнает о тебе всё из анкеты, а ты его — нет. Тайный Санта остаётся тайным.`,
     // where — «в общей игре» или «в компании «Офис»», уже экранировано
     where: (c) => (c.id === 'world' ? 'в общей игре' : `в компании «${esc(c.name)}»`),
-    drawn: (where, code) => `🎲 <b>Жеребьёвка ${where} прошла.</b>
+    drawn: (where, name) => `🎲 <b>Жеребьёвка ${where} прошла.</b>
 
-Ты Санта для подопечного под именем <b>${esc(code)}</b>. Его письмо уже ждёт тебя. Задавай вопросы в анонимном чате: он не узнает, кто спрашивает.`,
-    drawnWard: (where) => `У тебя появился Санта ${where}. Он прочитал твоё письмо и уже думает. Если захочет что-то уточнить, вопрос придёт сюда.`,
+Ты Санта для <b>${esc(name)}</b>. Анкета уже ждёт: что любит, что слушает, каким был год, о чём мечтает.
+
+Ты знаешь, кому даришь, а он тебя — нет. Не пиши ему напрямую: вопросы задавай в анонимном чате, ответы придут сюда.`,
+    drawnWard: (where) => `У тебя появился тайный Санта ${where}. Он прочитал твою анкету и уже думает над подарком. Кто он — ты не узнаешь, но его вопросы будут приходить сюда.`,
     postponed: (circle, at, lang) => `В компании «${esc(circle)}» пока меньше трёх человек, жеребьёвку перенёс на ${date(at, lang)}. Позови ещё друзей.`,
-    fromSanta: (code, text) => `✉️ <b>Санта пишет тебе</b> (${esc(code)})\n\n${esc(text)}\n\n<i>Ответь на это сообщение: ответ уйдёт анонимно.</i>`,
-    fromWard: (code, text) => `✉️ <b>${esc(code)} отвечает</b>\n\n${esc(text)}\n\n<i>Ответь на это сообщение: ответ уйдёт анонимно.</i>`,
+    fromSanta: (text) => `✉️ <b>Тебе пишет твой тайный Санта</b>\n\n${esc(text)}\n\n<i>Ответь на это сообщение: ответ уйдёт анонимно.</i>`,
+    fromWard: (name, text) => `✉️ <b>${esc(name)} отвечает</b>\n\n${esc(text)}\n\n<i>Ответь на это сообщение: ответ уйдёт от тайного Санты.</i>`,
     sent: 'Отправил анонимно.',
     started: (where) => `🛠 Твой Санта ${where} начал делать подарок.`,
     delivered: (where) => `🎁 <b>Под ёлкой подарок для тебя</b> ${where}.\n\nРаспакуй его, и ты узнаешь, кто твой Санта.`,
-    opened: (code, name, user) => `🎉 <b>${esc(code)} открыл твой подарок.</b>\n\nЭто был ${esc(name)}${user ? ` — @${esc(user)}` : ''}. Напиши ему, если хочется.`,
+    opened: (name, signed) => `🎉 <b>${esc(name)} открыл твой подарок.</b>\n\n${signed ? 'Ты подписал подарок, так что теперь он знает, что это был ты.' : 'Ты остался тайным Сантой. Если придёт спасибо, я перешлю.'}`,
     thanks: (name, text) => `💌 <b>${esc(name)} говорит спасибо</b>\n\n${esc(text)}`,
     revealWard: (name, user) => `Твоим Сантой был ${esc(name)}${user ? ` — @${esc(user)}` : ''}.`,
-    remind: (code, days) => `⏳ До конца срока ${days === 1 ? 'остался день' : `осталось ${days} дня`}. ${esc(code)} ждёт подарок. Если не успеваешь, отдай подопечного эльфам в приложении — так ему точно что-то достанется.`,
-    expired: (code) => `Срок вышел, подарок для «${esc(code)}» так и не был отправлен. Подопечного забрали эльфы.`,
+    remind: (name, days) => `⏳ До конца срока ${days === 1 ? 'остался день' : `осталось ${days} дня`}. ${esc(name)} ждёт подарок. Если не успеваешь, отдай подопечного эльфам в приложении — так ему точно что-то достанется.`,
+    expired: (name) => `Срок вышел, подарок для ${esc(name)} так и не был отправлен. Подопечного забрали эльфы.`,
     orphanCall: (where) => `🧝 ${where[0].toUpperCase() + where.slice(1)} есть подопечный без подарка. Станешь эльфом и сделаешь ему что-нибудь маленькое?`,
     adopted: (where) => `🧝 У тебя новый Санта-эльф ${where}. Прошлый не успел, этот взялся сам.`,
-    attachAsk: (code) => `Пришли сюда видео, трек, голосовое, картинку или файл. Положу в подарок для «${esc(code)}».`,
-    attached: (code) => `Положил в подарок для «${esc(code)}». Когда всё готово, открой приложение и упакуй подарок.`,
+    attachAsk: (name) => `Пришли сюда видео, трек, голосовое, картинку или файл. Положу в подарок для ${esc(name)}.`,
+    attached: (name) => `Положил в подарок для ${esc(name)}. Когда всё готово, открой приложение и упакуй подарок.`,
     attachWhich: 'Для кого этот файл?',
     attachNone: 'Сейчас у тебя нет подопечного, которому можно положить файл в подарок.',
     gotFile: 'Файл из подарка 👆',
@@ -54,27 +56,29 @@ export const TEXT = {
 
 Write a letter: what makes you happy and what gift you would love. After the draw you get a giftee and make something for them: a video with friends, a song, a quest website, a comic. An evening of your time instead of money.
 
-It stays anonymous until the gift is opened. Then you both get each other's contacts.`,
+Your Santa learns all about you from your profile; you never learn who they are.`,
     where: (c) => (c.id === 'world' ? 'in the open game' : `in the “${esc(c.name)}” group`),
-    drawn: (where, code) => `🎲 <b>The draw ${where} is done.</b>
+    drawn: (where, name) => `🎲 <b>The draw ${where} is done.</b>
 
-You are the Santa for <b>${esc(code)}</b>. Their letter is waiting. Ask questions in the anonymous chat: they won't know who's asking.`,
-    drawnWard: (where) => `You now have a Santa ${where}. They have read your letter and are thinking. If they want to ask something, the question arrives here.`,
+You are Santa for <b>${esc(name)}</b>. Their profile is waiting: what they love, listen to, how their year went, what they dream of.
+
+You know who you're giving to; they don't know you. Don't message them directly: ask in the anonymous chat, answers arrive here.`,
+    drawnWard: (where) => `You now have a secret Santa ${where}. They have read your profile and are thinking. You won't find out who they are, but their questions will arrive here.`,
     postponed: (circle, at, lang) => `“${esc(circle)}” has fewer than three people, so the draw moved to ${date(at, lang)}. Invite a few more friends.`,
-    fromSanta: (code, text) => `✉️ <b>Your Santa writes</b> (${esc(code)})\n\n${esc(text)}\n\n<i>Reply to this message: your answer stays anonymous.</i>`,
-    fromWard: (code, text) => `✉️ <b>${esc(code)} replies</b>\n\n${esc(text)}\n\n<i>Reply to this message: your answer stays anonymous.</i>`,
+    fromSanta: (text) => `✉️ <b>Your secret Santa writes</b>\n\n${esc(text)}\n\n<i>Reply to this message: your answer stays anonymous.</i>`,
+    fromWard: (name, text) => `✉️ <b>${esc(name)} replies</b>\n\n${esc(text)}\n\n<i>Reply to this message: your answer stays anonymous.</i>`,
     sent: 'Sent anonymously.',
     started: (where) => `🛠 Your Santa ${where} has started on your gift.`,
     delivered: (where) => `🎁 <b>There's a gift under the tree for you</b> ${where}.\n\nUnwrap it to find out who your Santa is.`,
-    opened: (code, name, user) => `🎉 <b>${esc(code)} opened your gift.</b>\n\nIt was ${esc(name)}${user ? ` — @${esc(user)}` : ''}. Say hi if you like.`,
+    opened: (name, signed) => `🎉 <b>${esc(name)} opened your gift.</b>\n\n${signed ? 'You signed it, so now they know it was you.' : 'You stayed a secret Santa. If a thank-you comes, I will forward it.'}`,
     thanks: (name, text) => `💌 <b>${esc(name)} says thank you</b>\n\n${esc(text)}`,
     revealWard: (name, user) => `Your Santa was ${esc(name)}${user ? ` — @${esc(user)}` : ''}.`,
-    remind: (code, days) => `⏳ ${days === 1 ? 'One day' : `${days} days`} left. ${esc(code)} is waiting for a gift. If you can't make it, hand them to the elves in the app so they still get something.`,
-    expired: (code) => `Time is up and the gift for “${esc(code)}” was never sent. The elves took over.`,
+    remind: (name, days) => `⏳ ${days === 1 ? 'One day' : `${days} days`} left. ${esc(name)} is waiting for a gift. If you can't make it, hand them to the elves in the app so they still get something.`,
+    expired: (name) => `Time is up and the gift for ${esc(name)} was never sent. The elves took over.`,
     orphanCall: (where) => `🧝 Someone ${where} has no gift yet. Want to be an elf and make them something small?`,
     adopted: (where) => `🧝 An elf Santa picked you up ${where}. The previous one ran out of time; this one volunteered.`,
-    attachAsk: (code) => `Send a video, a song, a voice note, a picture or a file here. I'll put it in the gift for “${esc(code)}”.`,
-    attached: (code) => `Added to the gift for “${esc(code)}”. When everything is ready, open the app and wrap it.`,
+    attachAsk: (name) => `Send a video, a song, a voice note, a picture or a file here. I'll put it in the gift for ${esc(name)}.`,
+    attached: (name) => `Added to the gift for ${esc(name)}. When everything is ready, open the app and wrap it.`,
     attachWhich: 'Who is this file for?',
     attachNone: "You don't have a giftee to add a file for right now.",
     gotFile: 'A file from your gift 👆',

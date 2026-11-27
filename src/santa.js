@@ -71,6 +71,10 @@ export class Santa extends DurableObject {
     s('CREATE TABLE IF NOT EXISTS outbox (id INTEGER PRIMARY KEY AUTOINCREMENT, method TEXT NOT NULL, params TEXT NOT NULL, relay TEXT, tries INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL)');
     s('CREATE TABLE IF NOT EXISTS reports (pair INTEGER NOT NULL, by INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (pair, by))');
     s('CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)');
+    // Новые колонки: аватарка, анкета «о себе», подписал ли Санта подарок своим именем
+    for (const q of ['ALTER TABLE users ADD COLUMN photo TEXT', "ALTER TABLE members ADD COLUMN about TEXT NOT NULL DEFAULT '{}'", 'ALTER TABLE pairs ADD COLUMN signed INTEGER NOT NULL DEFAULT 0']) {
+      try { s(q); } catch {}
+    }
   }
 
   one(q, ...a) { return this.sql.exec(q, ...a).toArray()[0]; }
@@ -93,9 +97,9 @@ export class Santa extends DurableObject {
   seen(u) {
     if (!u || u.is_bot) return null;
     this.sql.exec(
-      `INSERT INTO users (id, name, username, lang, joined) VALUES (?, ?, ?, ?, ?)
-       ON CONFLICT (id) DO UPDATE SET name = excluded.name, username = excluded.username, lang = excluded.lang`,
-      u.id, displayName(u), u.username || null, langOf(u), Date.now(),
+      `INSERT INTO users (id, name, username, lang, joined, photo) VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT (id) DO UPDATE SET name = excluded.name, username = excluded.username, lang = excluded.lang, photo = COALESCE(excluded.photo, photo)`,
+      u.id, displayName(u), u.username || null, langOf(u), Date.now(), u.photo_url || null,
     );
     return this.one('SELECT * FROM users WHERE id = ?', u.id);
   }
@@ -124,7 +128,7 @@ export class Santa extends DurableObject {
     return {
       id: c.id, name: c.name, world: c.id === 'world', owner: !!me && c.owner === me, draw_at: c.draw_at, gift_by: c.gift_by, status: c.status,
       count, pairs: stat.n || 0, delivered: stat.d || 0, opened: stat.o || 0,
-      card: mine ? { wish: mine.wish, likes: mine.likes, avoid: mine.avoid, formats: parse(mine.formats, []), skills: parse(mine.skills, []) } : null,
+      card: mine ? { wish: mine.wish, likes: mine.likes, avoid: mine.avoid, formats: parse(mine.formats, []), skills: parse(mine.skills, []), about: parse(mine.about, {}) } : null,
     };
   }
 
@@ -143,21 +147,24 @@ export class Santa extends DurableObject {
   pairView(p, role, lang) {
     const c = this.circle(p.circle);
     const opened = p.status === 'opened';
+    // Санта знает, кому дарит: имя, ник, аватарку и всю анкету. Подопечный Санту не знает — только если тот подписал подарок
     const view = {
-      id: p.id, role, status: p.status, progress: p.progress, code: p.code, name: this.code(p, lang),
+      id: p.id, role, status: p.status, progress: p.progress, code: p.code, name: role === 'santa' ? this.wardName(p) : '', signed: !!p.signed,
       circle: { id: c.id, name: c.name, world: c.id === 'world', gift_by: c.gift_by },
       delivered_at: p.delivered_at, opened_at: p.opened_at, thanks: p.thanks,
       messages: this.all('SELECT id, role, text, at FROM messages WHERE pair = ? ORDER BY id', p.id),
     };
     if (role === 'santa') {
       const w = this.one('SELECT * FROM members WHERE circle = ? AND user = ?', p.circle, p.ward);
-      view.letter = w && { wish: w.wish, likes: w.likes, avoid: w.avoid, formats: parse(w.formats, []) };
+      view.letter = w && { wish: w.wish, likes: w.likes, avoid: w.avoid, formats: parse(w.formats, []), about: parse(w.about, {}) };
+      const u = this.one('SELECT name, username, photo FROM users WHERE id = ?', p.ward);
+      view.ward = u && { name: u.name, username: u.username, photo: u.photo };
     }
     if (role === 'santa' || opened) {
       view.items = this.all('SELECT id, kind, title, body, type FROM items WHERE pair = ? ORDER BY id', p.id);
     }
-    if (opened) {
-      const other = this.one('SELECT name, username FROM users WHERE id = ?', role === 'santa' ? p.ward : p.santa);
+    if (opened && role === 'ward' && p.signed) {
+      const other = this.one('SELECT name, username FROM users WHERE id = ?', p.santa);
       view.reveal = other && { name: other.name, username: other.username };
     }
     return view;
@@ -187,7 +194,7 @@ export class Santa extends DurableObject {
       const asSanta = this.all("SELECT * FROM pairs WHERE santa = ? AND status != 'orphan' ORDER BY id DESC", me);
       const asWard = this.all('SELECT * FROM pairs WHERE ward = ? ORDER BY id DESC', me);
       const name = (id) => this.one('SELECT name FROM circles WHERE id = ?', id)?.name;
-      const brief = (p, role) => ({ id: p.id, role, circle: p.circle, circle_name: name(p.circle), code: p.code, name: this.code(p, user.lang), status: p.status, progress: p.progress });
+      const brief = (p, role) => ({ id: p.id, role, circle: p.circle, circle_name: name(p.circle), code: p.code, name: role === 'santa' ? this.wardName(p) : '', status: p.status, progress: p.progress });
       return {
         user: { id: me, name: user.name, username: user.username, lang: user.lang },
         bot: await this.bot(),
@@ -222,11 +229,11 @@ export class Santa extends DurableObject {
         if (!user.username) fail(400, 'no_username');
         const { card, error } = cleanCard(body.card);
         if (error) fail(400, error);
-        const f = JSON.stringify(card.formats), s = JSON.stringify(card.skills);
+        const f = JSON.stringify(card.formats), s = JSON.stringify(card.skills), ab = JSON.stringify(card.about);
         this.sql.exec(
-          `INSERT INTO members (circle, user, wish, likes, avoid, formats, skills, joined) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-           ON CONFLICT (circle, user) DO UPDATE SET wish = excluded.wish, likes = excluded.likes, avoid = excluded.avoid, formats = excluded.formats, skills = excluded.skills`,
-          circle.id, me, card.wish, card.likes, card.avoid, f, s, Date.now(),
+          `INSERT INTO members (circle, user, wish, likes, avoid, formats, skills, about, joined) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT (circle, user) DO UPDATE SET wish = excluded.wish, likes = excluded.likes, avoid = excluded.avoid, formats = excluded.formats, skills = excluded.skills, about = excluded.about`,
+          circle.id, me, card.wish, card.likes, card.avoid, f, s, ab, Date.now(),
         );
         this.dirty(circle.id);
         return this.circleView(circle, me);
@@ -315,14 +322,14 @@ export class Santa extends DurableObject {
       if (method === 'POST' && c === 'attach') {
         editable();
         this.set(`attach:${me}`, `${p.id}:${Date.now()}`);
-        await tg(this.env, 'sendMessage', { chat_id: me, text: t.attachAsk(this.code(p, user.lang)), parse_mode: 'HTML' }).catch(() => {});
+        await tg(this.env, 'sendMessage', { chat_id: me, text: t.attachAsk(this.wardName(p)), parse_mode: 'HTML' }).catch(() => {});
         return { ok: true, bot: await this.bot() };
       }
 
       if (method === 'POST' && c === 'deliver') {
         editable();
         if (!this.one('SELECT COUNT(*) AS n FROM items WHERE pair = ?', p.id).n) fail(400, 'empty_gift');
-        this.sql.exec("UPDATE pairs SET status = 'delivered', progress = 3, delivered_at = ? WHERE id = ?", Date.now(), p.id);
+        this.sql.exec("UPDATE pairs SET status = 'delivered', progress = 3, delivered_at = ?, signed = ? WHERE id = ?", Date.now(), body.sign ? 1 : 0, p.id);
         this.notify(p.ward, TEXT[this.langOfUser(p.ward)].delivered(TEXT[this.langOfUser(p.ward)].where(circle)), this.openButton(p.ward, `p_${p.id}`, 'openGift'));
         this.personal(p.ward);
         this.personal(me);
@@ -330,14 +337,14 @@ export class Santa extends DurableObject {
         return this.pairView(this.one('SELECT * FROM pairs WHERE id = ?', p.id), role, user.lang);
       }
 
-      // Распаковка: файлы из подарка бот присылает подопечному от своего имени, у обоих открываются контакты
+      // Распаковка: файлы из подарка бот присылает подопечному от своего имени. Санта остаётся тайным, если не подписал подарок
       if (method === 'POST' && c === 'open') {
         if (role !== 'ward') fail(403, 'ward_only');
         if (p.status === 'delivered') {
           this.sql.exec("UPDATE pairs SET status = 'opened', opened_at = ? WHERE id = ?", Date.now(), p.id);
           await this.sendFiles(p, me);
           const santa = this.one('SELECT * FROM users WHERE id = ?', p.santa);
-          this.notify(p.santa, TEXT[santa.lang].opened(this.code(p, santa.lang), user.name, user.username), this.openButton(p.santa, `p_${p.id}`));
+          this.notify(p.santa, TEXT[santa.lang].opened(user.name, !!p.signed), this.openButton(p.santa, `p_${p.id}`));
           this.personal(p.santa);
           this.personal(me);
           this.dirty(circle.id);
@@ -390,6 +397,11 @@ export class Santa extends DurableObject {
 
   langOfUser(id) { return this.one('SELECT lang FROM users WHERE id = ?', id)?.lang || 'en'; }
   code(p, lang) { return codenameOf(p.code, lang); }
+  // Как Санта видит подопечного: по имени из анкеты, иначе по имени из Telegram
+  wardName(p) {
+    const about = parse(this.one('SELECT about FROM members WHERE circle = ? AND user = ?', p.circle, p.ward)?.about, {});
+    return about.name || this.one('SELECT name FROM users WHERE id = ?', p.ward)?.name || '?';
+  }
 
   // Подопечные без Санты, которых может взять этот человек: в его кругах, не он сам и не от него отказались
   orphansFor(me) {
@@ -406,7 +418,7 @@ export class Santa extends DurableObject {
       this.sql.exec('DELETE FROM items WHERE pair = ?', p.id);
       this.sql.exec('DELETE FROM messages WHERE pair = ?', p.id);
     });
-    if (expired) this.notify(p.santa, TEXT[this.langOfUser(p.santa)].expired(this.code(p, this.langOfUser(p.santa))));
+    if (expired) this.notify(p.santa, TEXT[this.langOfUser(p.santa)].expired(this.wardName(p)));
     // Зовём эльфов: тех из круга, кто свой подарок уже отправил
     const circle = this.circle(p.circle);
     const elves = this.all(
@@ -422,7 +434,7 @@ export class Santa extends DurableObject {
     this.sql.exec('INSERT INTO messages (pair, role, text, at) VALUES (?, ?, ?, ?)', p.id, role, text, Date.now());
     const to = role === 's' ? p.ward : p.santa;
     const lang = this.langOfUser(to), T = TEXT[lang];
-    const body = role === 's' ? T.fromSanta(this.code(p, lang), text) : T.fromWard(this.code(p, lang), text);
+    const body = role === 's' ? T.fromSanta(text) : T.fromWard(this.wardName(p), text);
     this.notify(to, body, this.openButton(to, `p_${p.id}`, 'reply'), true, JSON.stringify({ pair: p.id, role: role === 's' ? 'w' : 's' }));
   }
 
@@ -455,7 +467,7 @@ export class Santa extends DurableObject {
     });
     for (const p of this.all('SELECT * FROM pairs WHERE circle = ?', circle.id)) {
       const ls = this.langOfUser(p.santa), lw = this.langOfUser(p.ward);
-      this.notify(p.santa, TEXT[ls].drawn(TEXT[ls].where(circle), this.code(p, ls)), this.openButton(p.santa, `p_${p.id}`, 'openLetter'));
+      this.notify(p.santa, TEXT[ls].drawn(TEXT[ls].where(circle), this.wardName(p)), this.openButton(p.santa, `p_${p.id}`, 'openLetter'));
       this.notify(p.ward, TEXT[lw].drawnWard(TEXT[lw].where(circle)));
       this.personal(p.santa);
     }
@@ -517,13 +529,13 @@ export class Santa extends DurableObject {
       this.set(`file:${user.id}`, JSON.stringify({ media, caption }));
       return tg(this.env, 'sendMessage', {
         chat_id: user.id, text: t.attachWhich,
-        reply_markup: { inline_keyboard: active.map((x) => [{ text: this.code(x, user.lang), callback_data: `att:${x.id}` }]) },
+        reply_markup: { inline_keyboard: active.map((x) => [{ text: this.wardName(x), callback_data: `att:${x.id}` }]) },
       });
     }
     if (this.one('SELECT COUNT(*) AS n FROM items WHERE pair = ?', p.id).n >= 20) return;
     this.sql.exec("INSERT INTO items (pair, kind, title, body, type, file, created) VALUES (?, 'media', ?, ?, ?, ?, ?)",
       p.id, cleanText(media.name, 80), cleanText(caption, 1000), media.type, media.file, Date.now());
-    return tg(this.env, 'sendMessage', { chat_id: user.id, text: t.attached(this.code(p, user.lang)), parse_mode: 'HTML', ...this.openButton(user.id, `p_${p.id}`, 'open') });
+    return tg(this.env, 'sendMessage', { chat_id: user.id, text: t.attached(this.wardName(p)), parse_mode: 'HTML', ...this.openButton(user.id, `p_${p.id}`, 'open') });
   }
 
   async callback(q) {
@@ -584,7 +596,7 @@ export class Santa extends DurableObject {
     const lang = this.langOfUser(userId);
     return JSON.stringify({
       j: this.one('SELECT 1 FROM members WHERE circle = ? AND user = ?', circleId, userId) ? 1 : 0,
-      a: scale(s), b: scale(w), w: s ? this.code(s, lang) : '', x: s?.id || 0, y: w?.id || 0,
+      a: scale(s), b: scale(w), w: s ? this.wardName(s).split(' ')[0] : '', x: s?.id || 0, y: w?.id || 0,
     });
   }
 
@@ -698,10 +710,10 @@ export class Santa extends DurableObject {
       if (left <= 0) this.orphan(p, true);
       else if (left < DAY && !(p.reminded & 2)) {
         this.sql.exec('UPDATE pairs SET reminded = reminded | 3 WHERE id = ?', p.id);
-        this.notify(p.santa, TEXT[lang].remind(this.code(p, lang), 1), this.openButton(p.santa, `p_${p.id}`));
+        this.notify(p.santa, TEXT[lang].remind(this.wardName(p), 1), this.openButton(p.santa, `p_${p.id}`));
       } else if (left < 3 * DAY && left >= DAY && !(p.reminded & 1)) {
         this.sql.exec('UPDATE pairs SET reminded = reminded | 1 WHERE id = ?', p.id);
-        this.notify(p.santa, TEXT[lang].remind(this.code(p, lang), 3), this.openButton(p.santa, `p_${p.id}`));
+        this.notify(p.santa, TEXT[lang].remind(this.wardName(p), 3), this.openButton(p.santa, `p_${p.id}`));
       }
     }
     this.flushWidgets();

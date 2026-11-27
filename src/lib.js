@@ -74,6 +74,7 @@ export function cleanCard(input) {
     avoid: text(input?.avoid, 400),
     formats: pick(input?.formats),
     skills: pick(input?.skills),
+    about: cleanAbout(input?.about),
   };
   if (card.wish.length < 20) return { error: 'wish_short' };
   if (!card.formats.length) return { error: 'no_formats' };
@@ -82,6 +83,17 @@ export function cleanCard(input) {
 }
 
 export const cleanText = text;
+
+// Анкета «о себе»: всё, что поможет Санте придумать подарок именно для этого человека. Поля необязательные
+export const ABOUT = { name: 60, city: 80, work: 200, music: 400, watch: 400, joys: 400, year: 800, dream: 400, friends: 600, links: 600 };
+export function cleanAbout(input) {
+  const out = {};
+  for (const [k, max] of Object.entries(ABOUT)) {
+    const v = text(input?.[k], max);
+    if (v) out[k] = v;
+  }
+  return out;
+}
 
 // Ссылка в подарке: только http(s), без javascript: и прочего
 export function cleanLink(value) {

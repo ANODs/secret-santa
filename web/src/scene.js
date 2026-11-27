@@ -458,7 +458,7 @@ export function createScene(canvas, opts = {}) {
       }
     }
     // Таблички не заходят на заголовок сверху
-    const minY = opts.labelTop ?? 150;
+    const minY = opts.labelTop ?? 64;
     for (const p of placed) {
       p.y = Math.max(minY, p.y);
       p.sp.el.style.transform = `translate(${p.x}px, ${p.y}px)`;
