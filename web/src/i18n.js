@@ -52,9 +52,11 @@ const ru = {
   err: { wish_short: 'Напиши хотя бы пару предложений', no_formats: 'Выбери хотя бы один формат', no_skills: 'Отметь, что умеешь', no_username: 'Нужен ник в Telegram', closed: 'Сбор писем закрыт', few: 'Нужно хотя бы трое', empty_gift: 'Подарок пустой', link: 'Это не ссылка', taken: 'Его уже забрали', slow_down: 'Слишком быстро, передохни', auth: 'Открой из Telegram', server: 'Что-то сломалось, попробуй ещё', no_circle: 'Компания не найдена', draw_at: 'Проверь дату', gift_by: 'Срок позже жеребьёвки', name: 'Придумай название' },
   dateFmt: 'ru-RU', ok: 'Хорошо', home: 'На главную',
 
+  inviteWorld: (d) => `Привет! Нашёл тайного Санту, где подарки не покупают, а делают сами: песню, видеопоздравление, комикс — кто во что горазд. Анкеты собирают до ${d}, потом жеребьёвка. Давай вместе? 🎄`,
+  share: 'Поделиться', inviteSent: 'Приглашение отправлено',
   inviteTitle: 'Позови друзей', inviteSub: 'Вот готовое приглашение — поправь под себя, если хочется, и отправь в чат или лично.',
   inviteText: (name, d) => `Привет! Давай устроим тайного Санту для наших — «${name}». Ничего покупать не нужно: дарим что-то своё — песню, видеопоздравление, смешной комикс, кто во что горазд. Заполни анкету до ${d}, а кто кому дарит, решит жеребьёвка 🎄`,
-  inviteLinkNote: 'Ссылка на компанию добавится к сообщению сама.', inviteCopy: 'Скопировать', inviteSend: 'Отправить', inviteNext: 'Дальше — моя анкета',
+  inviteLinkNote: 'Друзья получат открытку с этим текстом и кнопкой «Участвовать».', inviteCopy: 'Скопировать', inviteSend: 'Отправить', inviteNext: 'Дальше — моя анкета',
   untilNY: 'до Нового года', happyNY: 'С Новым годом!',
   // Тур первого входа
   t1: 'Добро пожаловать на остров', t1s: 'Здесь Тайный Санта, где подарки делают своими руками: видео с друзьями, песни, квесты. Давай покажу, что тут где.',
@@ -143,9 +145,11 @@ const en = {
   dateFmt: 'en-GB', ok: 'OK', home: 'Home',
 
   pCity: 'City', pWork: 'Does', pLikes: 'Hobbies', pMusic: 'Listens to', pWatch: 'Watches and reads', pJoys: 'Little joys', pYear: 'Their year', pDream: 'Dreams of', pFriends: 'Close people', pLinks: 'Find them at',
+  inviteWorld: (d) => `Hey! Found a Secret Santa where gifts aren’t bought but made: a song, a video greeting, a comic — whatever you’re good at. Profiles close on ${d}, then the draw. Join me? 🎄`,
+  share: 'Share', inviteSent: 'Invite sent',
   inviteTitle: 'Invite friends', inviteSub: 'Here is a ready invite — tweak it if you like and send it to a chat or in person.',
   inviteText: (name, d) => `Hey! Let’s do a Secret Santa for our crew — “${name}”. No shopping: we each make something of our own — a song, a video greeting, a silly comic, whatever you’re good at. Fill in your profile by ${d}, and the draw will decide who gives to whom 🎄`,
-  inviteLinkNote: 'The group link is added to the message automatically.', inviteCopy: 'Copy', inviteSend: 'Send', inviteNext: 'Next — my profile',
+  inviteLinkNote: 'Friends get a card with this text and a Join button.', inviteCopy: 'Copy', inviteSend: 'Send', inviteNext: 'Next — my profile',
   untilNY: 'until New Year', happyNY: 'Happy New Year!',
   t1: 'Welcome to the island', t1s: 'This is a Secret Santa where gifts are handmade: videos with friends, songs, quests. Let me show you around.',
   t2: 'The mailbox', t2s: 'This is where you write to Santa. Tell about yourself — what you love, listen to, how your year went. Your Santa sees only this.',

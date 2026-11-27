@@ -1,7 +1,7 @@
 // Вся игра живёт в одном Durable Object с SQLite: круги, письма, пары, подарки, анонимный чат и очередь сообщений бота.
 import { DurableObject } from 'cloudflare:workers';
 import { CODES, cleanCard, cleanLink, cleanText, codename as codenameOf, displayName, drawRing, drawWorld, langOf, mediaOf } from './lib.js';
-import { TEXT } from './text.js';
+import { TEXT, date as dateText } from './text.js';
 import { DAY, JOIN_DEBOUNCE, NEWS, PROGRESS_EVERY, digestKey, drawReminder, intro } from './news.js';
 import HTML_RU from './widget.html';
 import HTML_EN from './widget.en.html';
@@ -242,6 +242,26 @@ export class Santa extends DurableObject {
         this.dirty(circle.id);
         return this.circleView(circle, me);
       }
+      // Готовое сообщение-приглашение: картинка, подпись с форматированием и кнопка «Участвовать».
+      // Telegram хранит его, а мини-апп открывает выбор чата (WebApp.shareMessage) — сообщение уходит от человека
+      if (method === 'POST' && c === 'share') {
+        if (circle.status !== 'open') fail(409, 'closed');
+        const T = TEXT[user.lang];
+        const text = cleanText(body.text, 600) || '';
+        const count = this.one('SELECT COUNT(*) AS n FROM members WHERE circle = ?', circle.id).n;
+        const photo = new URL('invite.jpg', this.env.WEB_URL).href;
+        const res = await tg(this.env, 'savePreparedInlineMessage', {
+          user_id: me,
+          result: {
+            type: 'photo', id: crypto.randomUUID().replace(/-/g, '').slice(0, 32), photo_url: photo, thumbnail_url: photo,
+            caption: T.inviteCaption(circle, count, text, dateText(circle.draw_at, user.lang), dateText(circle.gift_by, user.lang)), parse_mode: 'HTML',
+            reply_markup: { inline_keyboard: [[{ text: T.join, url: this.appLink(await this.bot(), `c_${circle.id}`) }]] },
+          },
+          allow_user_chats: true, allow_group_chats: true, allow_channel_chats: true,
+        });
+        return { id: res.id };
+      }
+
       if (method === 'POST' && c === 'leave') {
         if (circle.status !== 'open') fail(409, 'closed');
         this.sql.exec('DELETE FROM members WHERE circle = ? AND user = ?', circle.id, me);

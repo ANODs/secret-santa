@@ -1,7 +1,7 @@
 // Тексты бота. Каждое сообщение — короткое и с одним действием.
 import { esc } from './lib.js';
 
-const date = (ms, lang) => new Date(ms).toLocaleDateString(lang === 'ru' ? 'ru-RU' : 'en-GB', { day: 'numeric', month: 'long', timeZone: 'Europe/Moscow' });
+export const date = (ms, lang) => new Date(ms).toLocaleDateString(lang === 'ru' ? 'ru-RU' : 'en-GB', { day: 'numeric', month: 'long', timeZone: 'Europe/Moscow' });
 
 export const TEXT = {
   ru: {
@@ -44,6 +44,9 @@ export const TEXT = {
     noReplyTarget: 'Не понял, кому это. Переписка идёт в приложении.',
     groupCircle: (title) => `<b>Компания «${esc(title)}»</b>\n\nТайный Санта этого чата: пишем письма, получаем подопечных и делаем подарки своими руками. Анонимно до самого вскрытия.`,
     reported: 'Жалоба ушла модератору. Спасибо.',
+    // Приглашение: подпись к картинке, которую человек отправляет друзьям из мини-аппа
+    join: '🎅 Участвовать',
+    inviteCaption: (c, count, text, draw, gift) => `<b>🎄 Тайный Санта · ${c.id === 'world' ? 'общая игра' : `«${esc(c.name)}»`}</b>\n\n${esc(text)}\n\n✉️ Анкета — до <b>${draw}</b>\n🎲 Жеребьёвка решит, кто кому дарит\n🎁 Подарки — до <b>${gift}</b>\n\n<i>Уже участвуют: ${count}</i>`,
     failed: 'Не получилось: ',
   },
   en: {
@@ -85,6 +88,8 @@ You know who you're giving to; they don't know you. Don't message them directly:
     noReplyTarget: 'Not sure who this is for. Chats live in the app.',
     groupCircle: (title) => `<b>“${esc(title)}” group</b>\n\nThis chat's Secret Santa: write letters, get giftees, make gifts by hand. Anonymous until unwrapped.`,
     reported: 'Report sent to a moderator. Thanks.',
+    join: '🎅 Join',
+    inviteCaption: (c, count, text, draw, gift) => `<b>🎄 Secret Santa · ${c.id === 'world' ? 'open game' : `“${esc(c.name)}”`}</b>\n\n${esc(text)}\n\n✉️ Profile — by <b>${draw}</b>\n🎲 The draw decides who gives to whom\n🎁 Gifts — by <b>${gift}</b>\n\n<i>Already in: ${count}</i>`,
     failed: 'Failed: ',
   },
 };

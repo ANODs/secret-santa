@@ -32,7 +32,40 @@ await document.fonts.ready;
 
 const gl = document.getElementById('gl'), out = document.getElementById('out'), g = out.getContext('2d');
 
-if (mode === 'avatar') {
+if (mode === 'invite') {
+  // Картинка для приглашения в компанию: 1280×720, вечерний остров справа, надпись слева
+  const W = 1280, H = 720;
+  out.width = W;
+  out.height = H;
+  const scene = createScene(gl, { manual: true, width: W * 1.5, height: H * 1.5, period: 8, mood: 'evening', still: true });
+  scene.shot('poster', false);
+  scene.snap();
+  for (let i = 0; i < 20; i++) scene.step(1 / 20);
+  sky(g, W, H);
+  g.drawImage(gl, 280, 0, W, H);
+  vignette(g, W, H);
+  g.shadowColor = 'rgba(255,190,120,0.55)';
+  g.shadowBlur = 26;
+  g.fillStyle = 'rgba(255,236,214,0.8)';
+  g.font = '800 22px Nunito';
+  g.letterSpacing = '6px';
+  g.fillText('ТЕБЯ ЗОВУТ В', 72, 236);
+  g.letterSpacing = '0px';
+  g.fillStyle = '#fff3e4';
+  g.font = 'italic 600 104px "Playfair Display"';
+  g.fillText('Тайного', 66, 340);
+  g.fillStyle = '#ffb27a';
+  g.font = '600 96px "Playfair Display"';
+  g.fillText('Санту', 66, 440);
+  g.fillStyle = 'rgba(255,236,214,0.88)';
+  g.font = '700 30px Nunito';
+  g.fillText('Подарки, сделанные', 72, 512);
+  g.fillText('своими руками', 72, 552);
+  g.shadowBlur = 0;
+  await send('frame/invite/0', out.toDataURL('image/png'));
+  await send('done/invite', '');
+  log('invite done');
+} else if (mode === 'avatar') {
   // Квадрат 1024: наряженная ёлка целиком со звездой и подарками в сумерках. Telegram обрежет кругом — главное в центре
   const S = 1024;
   out.width = out.height = S;

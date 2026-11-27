@@ -26,6 +26,11 @@ createServer((req, res) => {
       execFileSync('cp', [`${frames}avatar-0000.png`, `${art}avatar.png`]);
       console.log('art/avatar.jpg');
       done.add(name);
+    } else if (kind === 'done' && name === 'invite') {
+      // Картинка приглашения публикуется вместе с мини-аппом: бот ссылается на неё в сообщении
+      ff('-i', `${frames}invite-0000.png`, '-q:v', '2', fileURLToPath(new URL('../web/public/invite.jpg', import.meta.url)));
+      console.log('web/public/invite.jpg');
+      done.add(name);
     } else if (kind === 'done' && name === 'start') {
       const input = ['-framerate', '10', '-i', `${frames}start-%04d.png`];
       // Палитра под эти кадры: небо без полос и сочные подарки

@@ -195,12 +195,14 @@ SCREENS.home = async () => {
     ...(me.orphans ? [{ id: 'elves', label: T.navElves, badge: me.orphans }] : []),
   ]);
 
-  app.innerHTML = `
+  const shareBtn = w.status === 'open' ? `<button class="corner-share" id="shareWorld" aria-label="share">${svg('<path d="M4 12v7a1 1 0 001 1h14a1 1 0 001-1v-7M16 6l-4-4-4 4M12 2v13"/>', 20)}</button>` : '';
+  app.innerHTML = `${shareBtn}
     <button class="timer" ${target ? '' : 'disabled'}>
       ${holidays && !drawAt ? `<b class="ny">${T.happyNY}</b>` : `<div class="candy-clock" data-candy="${drawAt || newYear}"></div><span>${drawAt ? T.untilDraw : T.untilNY}</span>`}
       ${gift ? `<em>${T.unwrap}</em>` : ''}
     </button>`;
   on('.timer', () => target && go(...target));
+  on('#shareWorld', () => go('invite', 'world'));
 };
 
 SCREENS.how = async () => {
@@ -318,7 +320,7 @@ SCREENS.letter = async (circleId) => {
 
 SCREENS.sent = async (circle) => {
   sheet('sent', `<h1>${T.sentTitle}</h1><p class="sub">${T.sentSub(date(circle.draw_at, true))}</p>`,
-    `<div class="btns" style="margin:0">${circle.world ? '' : `<button class="btn soft" id="inv">${T.invite}</button>`}<button class="btn" id="ok">${T.ok}</button></div>`);
+    `<div class="btns" style="margin:0"><button class="btn soft" id="inv">${circle.world ? T.share : T.invite}</button><button class="btn" id="ok">${T.ok}</button></div>`);
   setTimeout(() => haptic('success'), 600);
   on('#ok', () => (circle.world ? home() : go('circle', circle.id, { replace: true })));
   on('#inv', () => go('invite', circle.id));
@@ -327,8 +329,17 @@ SCREENS.sent = async (circle) => {
 // ───── Круги ─────
 // Приглашение в компанию: тёплый текст от первого лица, как пишут другу
 const inviteLink = (c) => c.link || `https://t.me/${me?.bot}?startapp=c_${c.id}`;
-const inviteText = (c) => T.inviteText(c.name, date(c.draw_at));
-function shareCircle(c, text = inviteText(c)) {
+const inviteText = (c) => (c.world ? T.inviteWorld(date(c.draw_at)) : T.inviteText(c.name, date(c.draw_at)));
+// Полноценное сообщение: бот готовит картинку с подписью и кнопкой, Telegram открывает выбор чата.
+// Старые клиенты без shareMessage получают обычную ссылку с текстом
+async function shareCircle(c, text = inviteText(c)) {
+  if (inTelegram && tg.shareMessage && tg.isVersionAtLeast?.('8.0')) {
+    try {
+      const { id } = await api('POST', `circle/${c.id}/share`, { text });
+      tg.shareMessage(id, (sent) => sent && (haptic('success'), toast(T.inviteSent)));
+      return;
+    } catch (e) { console.warn(e); }
+  }
   const link = inviteLink(c);
   if (inTelegram) tg.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text)}`);
   else navigator.clipboard?.writeText(`${text}\n${link}`).then(() => toast(T.copied));
@@ -340,14 +351,14 @@ SCREENS.invite = async (id) => {
   loading();
   me ||= await api('GET', 'me');
   const c = await api('GET', `circle/${id}`);
-  sheet('circle', `<p class="eyebrow" style="text-align:left">${esc(c.name)}</p><h1>${T.inviteTitle}</h1><p class="sub">${T.inviteSub}</p>
+  sheet('circle', `<p class="eyebrow" style="text-align:left">${esc(c.world ? T.world : c.name)}</p><h1>${T.inviteTitle}</h1><p class="sub">${T.inviteSub}</p>
     <label class="field" style="margin-top:16px"><textarea id="msg" maxlength="700">${esc(inviteText(c))}</textarea></label>
     <p class="sub" style="font-size:13px;margin-top:8px">${T.inviteLinkNote}</p>
     <div class="btns"><button class="btn soft" id="copy">${T.inviteCopy}</button><button class="btn red" id="share">${T.inviteSend}</button></div>
     <div class="center" style="margin-top:6px"><button class="link" id="skip">${T.inviteNext}</button></div>`, '', true);
-  on('#share', () => { shareCircle(c, $('#msg').value.trim() || inviteText(c)); haptic('success'); });
+  on('#share', () => shareCircle(c, $('#msg').value.trim() || inviteText(c)));
   on('#copy', () => navigator.clipboard?.writeText(`${$('#msg').value.trim()}\n${inviteLink(c)}`).then(() => { toast(T.copied); haptic('success'); }, () => toast(inviteLink(c))));
-  on('#skip', () => go('letter', c.id, { replace: true }));
+  on('#skip', () => (c.card ? back() : go('letter', c.id, { replace: true })));
 };
 
 SCREENS.circles = async () => {
@@ -374,7 +385,7 @@ SCREENS.circle = async (id) => {
     ${mine.map((p) => `<div class="row" data-pair="${p.id}">${dot(p.code)}<div class="grow"><span>${p.role === 'santa' ? T.youAreSanta : T.yourSanta}</span><b>${p.role === 'santa' ? esc(p.name) : T.progressWard[scale(p)]}</b></div>${chev}</div>`).join('')}
     ${people ? `<p class="label">${T.people(c.count)}</p>${people}` : ''}
     ${c.owner && c.status === 'open' ? `<div class="btns"><button class="btn soft" id="draw" ${c.count < 3 ? 'disabled' : ''}>${c.count < 3 ? T.needThree : T.drawNow}</button></div>` : ''}
-  `, c.status === 'open' ? `<div class="btns" style="margin:0">${c.world ? '' : `<button class="btn soft" id="inv">${T.invite}</button>`}<button class="btn ${c.card ? 'soft' : 'red'}" id="letter">${c.card ? T.myLetter : T.write}</button></div>` : '');
+  `, c.status === 'open' ? `<div class="btns" style="margin:0"><button class="btn soft" id="inv">${c.world ? T.share : T.invite}</button><button class="btn ${c.card ? 'soft' : 'red'}" id="letter">${c.card ? T.myLetter : T.write}</button></div>` : '');
   on('[data-pair]', (e, el) => go('pair', +el.dataset.pair));
   on('#letter', () => go('letter', c.id));
   on('#inv', () => go('invite', c.id));
