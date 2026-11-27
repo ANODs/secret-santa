@@ -1,0 +1,37 @@
+name = "santa-bot"
+main = "src/index.js"
+compatibility_date = "2025-09-01"
+# API мини-аппа и вебхук бота живут на поддомене; DNS-запись Cloudflare создаёт сам при деплое
+routes = [{ pattern = "santa-api.timoshkin.dev", custom_domain = true }]
+
+[build]
+command = "node scripts/build.mjs"
+
+# Сжатый HTML виджета импортируется в бота как строка
+[[rules]]
+type = "Text"
+globs = ["**/*.html"]
+fallthrough = true
+
+[[durable_objects.bindings]]
+name = "SANTA"
+class_name = "Santa"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Santa"]
+
+[observability]
+enabled = true
+
+[vars]
+# "1" — бот на тестовом сервере Telegram (там виджеты работают и в группах). "0" — обычный Telegram.
+TEST_ENV = "0"
+# Общий круг сезона: до жеребьёвки пишут письма, после неё и до срока — делают подарки. Время UTC.
+WORLD_DRAW = "2026-12-15T17:00:00Z"
+WORLD_GIFT_BY = "2026-12-31T09:00:00Z"
+# Адрес мини-аппа на GitHub Pages и ник бота: их пишет npm run setup
+WEB_URL = "https://santa.timoshkin.dev/"
+BOT_USERNAME = ""
+# Telegram id модератора: ему приходят жалобы на подарки
+OWNER_ID = ""

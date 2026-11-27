@@ -1,0 +1,69 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { cleanCard, cleanLink, codename, drawRing, drawWorld, rng, signInitData, verifyInitData } from '../src/lib.js';
+
+const people = (n, lang = 'ru') => Array.from({ length: n }, (_, i) => ({ id: i + 1, lang, formats: ['video'], skills: ['song'] }));
+
+test('кольцо: каждый дарит ровно одному и получает ровно от одного, себе никто', () => {
+  for (const n of [3, 4, 7, 50]) {
+    const pairs = drawRing(people(n), rng(n));
+    assert.equal(pairs.length, n);
+    assert.equal(new Set(pairs.map((p) => p[0])).size, n);
+    assert.equal(new Set(pairs.map((p) => p[1])).size, n);
+    for (const [s, w] of pairs) assert.notEqual(s, w);
+    // Нет пар «я тебе, ты мне»
+    const set = new Set(pairs.map(([s, w]) => `${s}>${w}`));
+    for (const [s, w] of pairs) assert.ok(!set.has(`${w}>${s}`));
+  }
+  assert.equal(drawRing(people(2)), null);
+});
+
+test('кольцо старается свести Санту с тем, кто хочет то, что он умеет', () => {
+  const m = [
+    { id: 1, formats: ['song'], skills: ['video'] },
+    { id: 2, formats: ['video'], skills: ['quest'] },
+    { id: 3, formats: ['quest'], skills: ['poem'] },
+    { id: 4, formats: ['poem'], skills: ['song'] },
+  ];
+  const pairs = drawRing(m, rng(7), 200);
+  const by = Object.fromEntries(m.map((x) => [x.id, x]));
+  const score = pairs.filter(([s, w]) => by[w].formats.includes(by[s].skills[0])).length;
+  assert.equal(score, 4);
+});
+
+test('общий круг делит по языку, маленькая группа присоединяется к большой', () => {
+  const m = [...people(5, 'ru'), ...people(4, 'en').map((p) => ({ ...p, id: p.id + 100 })), { id: 900, lang: 'de', formats: [], skills: [] }];
+  const pairs = drawWorld(m, rng(3));
+  assert.equal(pairs.length, 10);
+  const lang = Object.fromEntries(m.map((x) => [x.id, x.lang]));
+  for (const [s, w] of pairs) if (lang[s] === 'en') assert.equal(lang[w], 'en');
+});
+
+test('письмо: короткое и без форматов не принимаем', () => {
+  assert.equal(cleanCard({ wish: 'коротко', formats: ['video'], skills: ['song'] }).error, 'wish_short');
+  assert.equal(cleanCard({ wish: 'x'.repeat(30), formats: ['nope'], skills: ['song'] }).error, 'no_formats');
+  const { card } = cleanCard({ wish: '  хочу   песню про мой город\n\n\n\nи кота  ', formats: ['song', 'song', 'bad'], skills: ['video'] });
+  assert.equal(card.wish, 'хочу песню про мой город\n\nи кота');
+  assert.deepEqual(card.formats, ['song']);
+});
+
+test('ссылки только http(s)', () => {
+  assert.equal(cleanLink('javascript:alert(1)'), null);
+  assert.equal(cleanLink('https://quest.example/a'), 'https://quest.example/a');
+  assert.equal(cleanLink('просто текст'), null);
+});
+
+test('кодовые имена одинаковы по смыслу на двух языках', () => {
+  assert.equal(codename(0, 'ru'), 'Мятный Пряник');
+  assert.equal(codename(0, 'en'), 'Minty Gingerbread');
+  assert.equal(codename(17, 'ru'), 'Карамельный Олень');
+});
+
+test('initData: своя подпись проходит, чужая и старая — нет', async () => {
+  const fields = { auth_date: '1000', user: JSON.stringify({ id: 42, first_name: 'A' }) };
+  const hash = await signInitData(fields, 'token');
+  const data = new URLSearchParams({ ...fields, hash }).toString();
+  assert.equal((await verifyInitData(data, 'token', 1100)).id, 42);
+  assert.equal(await verifyInitData(data, 'other', 1100), null);
+  assert.equal(await verifyInitData(data, 'token', 1000 + 90000), null);
+});

@@ -1,0 +1,182 @@
+<!--
+  Исходник виджета «Санта от души». В Telegram уходит сжатая версия (npm run build → src/widget.html).
+
+  Сверху на canvas гирлянда: провод провисает через весь пузырь, на нём лампочки — по одной на участника круга,
+  цвет от id. Лампы качаются и мерцают, сверху медленно падает снег. Новая лампочка вкручивается с отскоком.
+  Под гирляндой — обратный отсчёт до жеребьёвки или до вскрытия подарков, карамельная полоса сезона
+  и личная строка: как дела у моего подопечного и у моего Санты.
+
+  Ограничения: до 4096 байт после zlib, без сети и картинок, не больше 16 «тяжёлых» элементов — вся живая графика на одном canvas.
+-->
+<style>
+body{margin:0}
+#w{--h:var(--tg-theme-hint-color);--f:rgba(128,128,128,.16);--r:#ff3d57;--m:#2fd4a3;padding:6px 12px 10px;font:15px/1.3 system-ui;overflow:hidden}
+#c{display:block;width:100%;height:96px}
+#k{margin-top:-4px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--h)}
+#t{font-size:30px;font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums;line-height:36px;white-space:nowrap}
+#t i{font-style:normal;font-weight:500;font-size:17px;color:var(--h);margin:0 6px 0 1px}
+#n{font-size:13px;color:var(--h)}
+#bar{position:relative;height:8px;margin:10px 0 2px;border-radius:4px;background:var(--f);overflow:hidden}
+#fill{height:100%;width:0;border-radius:4px;background:repeating-linear-gradient(-45deg,var(--r) 0 6px,#fff 6px 12px);background-size:17px 8px;animation:mv 1s linear infinite;transition:width 1.2s cubic-bezier(.22,.9,.24,1)}
+@keyframes mv{to{background-position:17px 0}}
+#me{margin-top:10px}
+.r{display:flex;align-items:center;gap:8px;min-height:30px;font-size:14px}
+.r b{font-weight:600}
+.r s{text-decoration:none;color:var(--h);margin-left:auto;white-space:nowrap;font-size:13px}
+.d{flex:none;width:10px;height:10px;border-radius:50%;background:var(--f)}
+.on{background:var(--m);box-shadow:0 0 8px var(--m)}
+.gf{background:var(--r);box-shadow:0 0 8px var(--r);animation:pu 1.2s infinite}
+@keyframes pu{50%{scale:1.5}}
+button{width:100%;height:42px;margin:10px 0 0;border:0;border-radius:21px;font:700 15px system-ui;color:#fff;background:var(--r);transition:scale .25s cubic-bezier(.34,1.4,.64,1);animation:in .5s cubic-bezier(.34,1.4,.64,1) backwards}
+button:active{scale:.95}
+@keyframes in{from{scale:.6;opacity:0}}
+</style>
+
+<div id="w">
+  <canvas id="c"></canvas>
+  <div id="k"></div>
+  <div id="t"></div>
+  <div id="n"></div>
+  <div id="bar"><div id="fill"></div></div>
+  <div id="me"></div>
+  <button id="b"></button>
+</div>
+
+<script>
+(() => {
+  const W = TelegramWidget, D = document, M = Math, H = W.HapticFeedback;
+  const $ = (id) => D.getElementById(id);
+  const C = $('c'), G = C.getContext('2d');
+  let S = { h: [], n: 0, d: 0, g: 0, s: 0, k: 0 }, me = {}, off = 0, CW = 0, lamps = [], snow = [];
+
+  // Подписи состояний: прогресс Санты 0–3, 4 — упакован, 5 — открыт, 6 — Санты нет, ждём эльфа
+  const STEP = ['ещё думает', 'придумал идею', 'делает', 'почти готово', 'подарок под ёлкой', 'открыт', 'ищем эльфа'];
+  const MINE = ['пора начинать', 'идея есть', 'делаешь', 'почти готово', 'упакован', 'открыт'];
+
+  const later = (fn, ms) => { try { setTimeout(fn, ms); } catch { fn(); } };
+
+  // Лампы на проводе: позицию считаем по провисанию, цвет — по hue участника
+  const sync = () => {
+    const h = S.h.length ? S.h : [0, 120, 200, 300, 40];
+    while (lamps.length < h.length) lamps.push({ v: lamps.length ? 0 : 1, p: M.random() * 7 });
+    lamps.length = h.length;
+    lamps.forEach((l, i) => (l.h = h[i]));
+  };
+
+  const frame = () => {
+    if (!CW) {
+      CW = C.offsetWidth;
+      C.width = CW * 2;
+      C.height = 192;
+      G.scale(2, 2);
+      for (let i = 0; i < 26; i++) snow.push([M.random() * CW, M.random() * 96, .4 + M.random()]);
+    }
+    const now = Date.now() / 1000, ink = W.themeParams.hint_color || '#888';
+    G.clearRect(0, 0, CW, 96);
+
+    // Снег
+    G.fillStyle = ink;
+    for (const f of snow) {
+      f[1] += f[2] * .35;
+      f[0] += M.sin(now + f[2] * 9) * .2;
+      if (f[1] > 96) f[1] = -2;
+      G.globalAlpha = .35 * f[2];
+      G.beginPath();
+      G.arc(f[0], f[1], f[2] * 1.3, 0, 7);
+      G.fill();
+    }
+    G.globalAlpha = 1;
+
+    // Провод — парабола, чуть покачивается
+    const sag = 26 + M.sin(now * .8) * 2, y = (x) => 14 + sag * 4 * (x / CW) * (1 - x / CW);
+    G.strokeStyle = ink;
+    G.lineWidth = 1.2;
+    G.beginPath();
+    for (let x = 0; x <= CW; x += 6) G.lineTo(x, y(x));
+    G.stroke();
+
+    const n = lamps.length;
+    lamps.forEach((l, i) => {
+      l.v += (1 - l.v) * .08;
+      const x = CW * (i + .5) / n, top = y(x), sw = M.sin(now * 1.6 + i) * .18;
+      const glow = .6 + .4 * M.sin(now * 2.4 + l.p);
+      const s = (n > 24 ? 4 : 6) * (l.v + M.max(0, M.sin(l.v * 3)) * .4);
+      G.save();
+      G.translate(x, top);
+      G.rotate(sw);
+      G.fillStyle = ink;
+      G.fillRect(-2, 0, 4, 4);
+      const col = `hsl(${l.h},95%,${55 + glow * 12}%)`;
+      G.shadowColor = col;
+      G.shadowBlur = 12 * glow;
+      G.fillStyle = col;
+      G.beginPath();
+      G.ellipse(0, 5 + s * 1.3, s * .85, s * 1.3, 0, 0, 7);
+      G.fill();
+      G.restore();
+    });
+    requestAnimationFrame(frame);
+  };
+
+  const two = (v) => (v < 10 ? '0' : '') + v;
+  // Отсчёт: до жеребьёвки, после неё — до конца срока подарков
+  const clock = () => {
+    const to = (S.s ? S.g : S.d) * 1000 - Date.now() - off;
+    const s = M.max(0, M.floor(to / 1000)), d = M.floor(s / 86400);
+    $('t').innerHTML = (d ? d + '<i>д</i>' : '') + two(M.floor(s / 3600) % 24) + '<i>ч</i>' + two(M.floor(s / 60) % 60) + '<i>м</i>' + (d ? '' : two(s % 60) + '<i>с</i>');
+    later(clock, 1000);
+  };
+
+  const row = (dots, label, right) => {
+    let html = '';
+    for (let i = 0; i < 4; i++) html += `<i class="d ${dots > 3 && i == 3 ? 'gf' : i < dots ? 'on' : ''}"></i>`;
+    return `<div class="r">${html}<span>${label}</span><s>${right}</s></div>`;
+  };
+
+  const render = () => {
+    sync();
+    $('k').textContent = (S.t || 'Тайный Санта') + ' · ' + (S.s ? 'до вскрытия' : 'до жеребьёвки');
+    $('n').textContent = S.s ? S.p + ' из ' + S.n + ' подарков под ёлкой' : S.n + ' писем Санте';
+    $('fill').style.width = (S.s ? 40 + 60 * S.p / M.max(1, S.n) : 40 * M.min(1, S.n / 50)) + '%';
+    let html = '';
+    if (me.a >= 0) html += row(me.a, 'Ты Санта для <b>' + me.w + '</b>', MINE[me.a]);
+    if (me.b >= 0) html += row(me.b, 'Твой Санта', STEP[me.b]);
+    $('me').innerHTML = html;
+    $('b').textContent = me.b == 4 ? 'Распаковать подарок' : me.a >= 0 ? 'К подарку' : me.j ? 'Моё письмо' : S.s ? 'Создать свой круг' : 'Написать письмо';
+  };
+
+  const apply = (d, m) => {
+    if (!d || d.k < S.k) return;
+    off = d.k * 1000 - Date.now();
+    const more = d.n > S.n && S.k;
+    S = d;
+    if (m) me = m;
+    render();
+    if (more) H.impactOccurred('soft');
+  };
+
+  const read = () => {
+    try { apply(JSON.parse(W.publicData), JSON.parse(W.chatData || 0)); } catch {}
+  };
+  // В личке подтягиваем свежие данные сами, не чаще раза в пять секунд
+  const poll = () => {
+    if (W.chatType == 'private' && W.isActive !== false && S.i) {
+      W.request('s:' + S.i).then((a) => { const d = JSON.parse(a.result); apply(d, d.m); }, () => {});
+    }
+    later(poll, 6000);
+  };
+
+  $('b').addEventListener('click', () => {
+    H.impactOccurred('medium');
+    const go = me.b == 4 ? 'p_' + me.y : me.a >= 0 ? 'p_' + me.x : S.s && !me.j ? 'new' : 'c_' + S.i;
+    W.openTelegramLink(`https://t.me/${S.u}?startapp=${go}`);
+  });
+  W.onEvent('publicDataChanged', read);
+  W.onEvent('chatDataChanged', read);
+  read();
+  frame();
+  clock();
+  poll();
+  W.ready();
+})();
+</script>
