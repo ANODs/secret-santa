@@ -19,6 +19,8 @@ export function createScene(canvas, opts = {}) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   // Вечер (opts.mood = 'evening') — для оформления бота: сумерки, низкое тёплое солнце, ярче фонари и огоньки
   const EVE = opts.mood === 'evening';
+  // Объявлено до первого кадра: кадр читает его сразу при создании сцены
+  let isolated = false;
   renderer.toneMappingExposure = EVE ? 1.25 : 1.1;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
@@ -483,7 +485,6 @@ export function createScene(canvas, opts = {}) {
 
   // Для аватарки: на острове остаются только ёлка и подарки — чистый значок без мелочей
   const keep = new Set([ground, tree, hero, ...stack.map(([g]) => g)]);
-  let isolated = false;
   function isolate() {
     isolated = true;
     for (const o of world.children) if (!keep.has(o)) o.visible = false;

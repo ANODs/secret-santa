@@ -500,7 +500,8 @@ export class Santa extends DurableObject {
     }
 
     if (command === 'start' || command === 'santa') {
-      await this.sendWidget(chat.id, 'world', user.lang);
+      // Виджет — приятное дополнение: если Telegram его не принял, приветствие и кнопка всё равно уходят
+      await this.sendWidget(chat.id, 'world', user.lang).catch((e) => console.error(e.message));
       if (command === 'start') {
         await tg(this.env, 'sendMessage', { chat_id: chat.id, text: t.hello(user.name), parse_mode: 'HTML', ...this.openButton(chat.id, arg || 'home', 'write') });
       }

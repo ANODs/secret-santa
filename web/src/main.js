@@ -14,9 +14,17 @@ const T = STR[lang], F = FORMATS[lang];
 const API = import.meta.env.VITE_API || '';
 document.documentElement.lang = lang;
 
+// Заставка уходит по таймеру в самом начале — даже если ниже что-то сломается, человек не останется на ней
+const splash = document.getElementById('splash');
+if (splash) {
+  if (lang === 'en') splash.innerHTML = `<p>${T.eyebrow}</p><h1>${T.title}</h1><i></i>`;
+  setTimeout(() => { splash.classList.add('gone'); setTimeout(() => splash.remove(), 900); }, 1200);
+}
+
 const app = document.getElementById('app');
 const scene = (() => {
-  try { return createScene(document.getElementById('scene')); } catch (e) { console.warn(e); return { shot() {}, garland() {}, resetGift() {}, unwrap: () => Promise.resolve() }; }
+  // Если 3D не поднялось (старый телефон, нет WebGL), приложение всё равно работает — просто без острова
+  try { return createScene(document.getElementById('scene')); } catch (e) { console.warn(e); return { shot() {}, garland() {}, hotspots() {}, onPick() {}, resetGift() {}, unwrap: () => Promise.resolve() }; }
 })();
 
 if (tg) {
@@ -578,13 +586,6 @@ scene.onPick((id) => {
 if (!inTelegram && params.get('shot')) {
   scene.shot(params.get('shot'), false);
   throw new Error('shot preview');
-}
-
-// Заставка: остров строится за первые доли секунды, поэтому через 1,2 с она растворяется, открывая его
-const splash = document.getElementById('splash');
-if (splash) {
-  if (lang === 'en') splash.innerHTML = `<p>${T.eyebrow}</p><h1>${T.title}</h1><i></i>`;
-  setTimeout(() => { splash.classList.add('gone'); setTimeout(() => splash.remove(), 900); }, 1200);
 }
 
 // ───── Старт ─────
