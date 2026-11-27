@@ -265,7 +265,7 @@ export class Santa extends DurableObject {
     if (a === 'orphan' && method === 'POST' && c === 'adopt') {
       const p = this.orphansFor(me).find((x) => x.id === Number(b)) || fail(409, 'taken');
       this.sql.exec("UPDATE pairs SET santa = ?, status = 'active', progress = 0, reminded = 0 WHERE id = ? AND status = 'orphan'", me, p.id);
-      this.notify(p.ward, TEXT[this.langOfUser(p.ward)].adopted(this.circle(p.circle).name), this.openButton(p.ward, `p_${p.id}`));
+      this.notify(p.ward, TEXT[this.langOfUser(p.ward)].adopted(TEXT[this.langOfUser(p.ward)].where(this.circle(p.circle))), this.openButton(p.ward, `p_${p.id}`));
       return this.pairView(this.one('SELECT * FROM pairs WHERE id = ?', p.id), 'santa', user.lang);
     }
 
@@ -285,7 +285,7 @@ export class Santa extends DurableObject {
         // Подопечному сообщаем один раз — когда Санта взялся за дело
         if (value > 0 && !(p.reminded & 8)) {
           this.sql.exec('UPDATE pairs SET reminded = reminded | 8 WHERE id = ?', p.id);
-          this.notify(p.ward, TEXT[this.langOfUser(p.ward)].started(circle.name));
+          this.notify(p.ward, TEXT[this.langOfUser(p.ward)].started(TEXT[this.langOfUser(p.ward)].where(circle)));
         }
         this.personal(p.ward);
         this.personal(me);
@@ -323,7 +323,7 @@ export class Santa extends DurableObject {
         editable();
         if (!this.one('SELECT COUNT(*) AS n FROM items WHERE pair = ?', p.id).n) fail(400, 'empty_gift');
         this.sql.exec("UPDATE pairs SET status = 'delivered', progress = 3, delivered_at = ? WHERE id = ?", Date.now(), p.id);
-        this.notify(p.ward, TEXT[this.langOfUser(p.ward)].delivered(circle.name), this.openButton(p.ward, `p_${p.id}`, 'openGift'));
+        this.notify(p.ward, TEXT[this.langOfUser(p.ward)].delivered(TEXT[this.langOfUser(p.ward)].where(circle)), this.openButton(p.ward, `p_${p.id}`, 'openGift'));
         this.personal(p.ward);
         this.personal(me);
         this.dirty(circle.id);
@@ -413,7 +413,7 @@ export class Santa extends DurableObject {
       `SELECT DISTINCT santa AS id FROM pairs WHERE circle = ? AND status IN ('delivered', 'opened') AND santa IS NOT NULL AND santa != ? LIMIT 40`,
       p.circle, p.ward,
     ).filter((e) => !parse(dropped, []).includes(e.id));
-    for (const e of elves) this.notify(e.id, TEXT[this.langOfUser(e.id)].orphanCall(circle.name), this.openButton(e.id, 'elves'));
+    for (const e of elves) this.notify(e.id, TEXT[this.langOfUser(e.id)].orphanCall(TEXT[this.langOfUser(e.id)].where(circle)), this.openButton(e.id, 'elves'));
     this.personal(p.ward);
   }
 
@@ -453,12 +453,10 @@ export class Santa extends DurableObject {
         this.sql.exec('INSERT INTO pairs (circle, santa, ward, code, created) VALUES (?, ?, ?, ?, ?)', circle.id, santa, ward, codes[i % CODES], now);
       });
     });
-    const name = circle.id === 'world' ? null : circle.name;
     for (const p of this.all('SELECT * FROM pairs WHERE circle = ?', circle.id)) {
       const ls = this.langOfUser(p.santa), lw = this.langOfUser(p.ward);
-      const title = (lang) => name || (lang === 'ru' ? 'Общий круг' : 'Open circle');
-      this.notify(p.santa, TEXT[ls].drawn(title(ls), this.code(p, ls)), this.openButton(p.santa, `p_${p.id}`, 'openLetter'));
-      this.notify(p.ward, TEXT[lw].drawnWard(title(lw)));
+      this.notify(p.santa, TEXT[ls].drawn(TEXT[ls].where(circle), this.code(p, ls)), this.openButton(p.santa, `p_${p.id}`, 'openLetter'));
+      this.notify(p.ward, TEXT[lw].drawnWard(TEXT[lw].where(circle)));
       this.personal(p.santa);
     }
     this.dirty(circle.id);

@@ -142,7 +142,7 @@ button:active{scale:.95}
     if (me.a >= 0) html += row(me.a, 'Ты Санта для <b>' + me.w + '</b>', MINE[me.a]);
     if (me.b >= 0) html += row(me.b, 'Твой Санта', STEP[me.b]);
     $('me').innerHTML = html;
-    $('b').textContent = me.b == 4 ? 'Распаковать подарок' : me.a >= 0 ? 'К подарку' : me.j ? 'Моё письмо' : S.s ? 'Создать свой круг' : 'Написать письмо';
+    $('b').textContent = me.b == 4 ? 'Распаковать подарок' : me.a >= 0 ? 'К подарку' : me.j ? 'Моё письмо' : S.s ? 'Своя компания' : 'Написать письмо';
   };
 
   const apply = (d, m) => {

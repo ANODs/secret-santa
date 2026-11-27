@@ -3,7 +3,7 @@
 // Каждый экран мини-аппа — свой кадр: камера плавно переезжает к нужному предмету, остров доворачивается к зрителю.
 // Строители предметов — в lowpoly.js.
 import * as THREE from 'three';
-import { C, cane, cloud, cookieStone, giftBox, gloss, island, jitter, lantern, lollipop, mailbox, mat, pine, rock, seeded, shadowy, snowman } from './lowpoly.js';
+import { C, bigTree, cane, cloud, cookieStone, giftBox, gloss, glowSprite, island, lantern, lollipop, mailbox, mat, pine, rock, seeded, snowman } from './lowpoly.js';
 
 const clay = mat, candy = gloss;
 
@@ -48,7 +48,7 @@ export function createScene(canvas, opts = {}) {
   const rand = seeded(2026);
 
   // Рельеф снега: несколько мягких сугробов в пустых местах и мелкая рябь. По этой же функции на снег встают предметы
-  const DRIFTS = [[0.5, 1.9, 0.5], [2.0, 2.1, 0.45], [2.75, 3.3, 0.6], [3.3, 1.7, 0.5], [4.7, 1.55, 0.45], [5.55, 2.25, 0.5], [6.1, 1.6, 0.4], [1.25, 3.45, 0.45], [4.25, 3.3, 0.6], [5.0, 3.25, 0.55]]
+  const DRIFTS = [[2.75, 3.4, 0.55], [5.55, 2.35, 0.5], [0.15, 2.2, 0.45], [4.25, 3.3, 0.6], [5.0, 3.25, 0.55], [3.75, 2.0, 0.4]]
     .map(([a, r, s]) => [Math.cos(a) * r, Math.sin(a) * r, s]);
   const heightAt = (x, z) => {
     let y = 0.18 + Math.sin(x * 2.1 + z * 0.7) * 0.015 + Math.cos(z * 2.4 - x) * 0.015;
@@ -70,10 +70,19 @@ export function createScene(canvas, opts = {}) {
     return obj;
   };
 
-  const hero = giftBox(1.3, C.red, C.cream);
-  place(hero, Math.PI / 2, 0.2, 0.2);
-  const stack = [[giftBox(0.9, C.mint, C.red), 0.95, -0.35, 0.7, 0], [giftBox(0.62, C.butter, C.blue, 0.8), -0.95, 0.25, -0.4, 0], [giftBox(0.5, C.lilac, C.cream), 0.85, -0.35, 0.2, 0.74]];
-  for (const [g, x, z, ry, up] of stack) {
+  // В центре — большая наряженная ёлка
+  const tree = bigTree(rand);
+  tree.position.y = heightAt(0, 0) - 0.04;
+  world.add(tree);
+  tree.userData.baseY = tree.position.y;
+  // Подарки — горкой у ёлки слева от дорожки
+  const GA = 2.08, GR = 2.05;
+  const hero = giftBox(1.1, C.red, C.cream);
+  place(hero, GA, GR, 0.35);
+  const hx = hero.position.x, hz = hero.position.z;
+  const stack = [[giftBox(0.75, C.mint, C.red), 0.62, -0.55, 0.7, 0], [giftBox(0.55, C.butter, C.blue, 0.7), -0.75, 0.2, -0.4, 0], [giftBox(0.42, C.lilac, C.cream), 0.55, -0.55, 0.2, 0.62]];
+  for (const [g, dx, dz, ry, up] of stack) {
+    const x = hx + dx, z = hz + dz;
     g.position.set(x, heightAt(x, z) - 0.04 + up, z);
     g.rotation.y = ry;
     world.add(g);
@@ -81,10 +90,10 @@ export function createScene(canvas, opts = {}) {
 
   // Ящик вполоборота к зрителю: видны и дверца с письмом, и сердечко на боку
   const box = place(mailbox(), Math.PI * 0.12, 2.75, Math.PI * 0.38 + 0.5);
-  const snowy = place(snowman(rand), Math.PI * 0.82, 2.7, Math.PI / 2 - Math.PI * 0.82); // лицом к зрителю в своём кадре
+  const snowy = place(snowman(rand), 2.95, 2.85, Math.PI / 2 - 2.95); // лицом к зрителю в своём кадре
   const trees = [];
   // Перед подарками (углы около π/2) ничего не ставим: там проходит взгляд камеры в кадре распаковки
-  [[0.95, 3.25], [2.35, 3.1], [2.95, 2.3], [3.6, 3.1], [4.4, 2.9], [5.2, 3.2], [5.85, 3]].forEach(([a, r], i) => {
+  [[6.25, 3.05], [2.4, 3.25], [3.35, 2.5], [3.6, 3.2], [4.4, 2.95], [5.2, 3.2], [5.85, 3]].forEach(([a, r], i) => {
     // Рядом со снеговиком (i = 1) — камень, чтобы его не загораживать; один леденец сзади как карамельный акцент
     trees[i] = place(i === 1 ? rock(0.16, rand) : i === 4 ? lollipop(1.1, C.red, C.cream) : pine(1.05 + rand() * 0.35, rand, { star: i === 3 }), a, r, rand() * 6);
   });
@@ -93,13 +102,14 @@ export function createScene(canvas, opts = {}) {
     .forEach(([a, r, h], i) => place(pine(h, rand, { star: i === 2 }), a, r, rand() * 6));
   // Камни и маленькие ёлочки у края
   [[0.15, 3.3, 0.18], [2.15, 3.55, 0.14], [3.75, 2.55, 0.12], [1.05, 2.45, 0.1], [5.95, 2.5, 0.13]].forEach(([a, r, sz]) => place(rock(sz, rand), a, r));
-  [[3.15, 2.85, 0.7], [4.95, 2.65, 0.6]].forEach(([a, r, h]) => place(pine(h, rand), a, r, rand() * 6));
+  [[4.2, 2.45, 0.7], [4.95, 2.65, 0.6]].forEach(([a, r, h]) => place(pine(h, rand), a, r, rand() * 6));
 
   // Гирлянда между двумя тростями за подарками
-  const canes = [place(cane(1.9), Math.PI * 1.32, 2.2, 0.4), place(cane(1.9), Math.PI * 1.68, 2.2, 2.6)];
+  // Гирлянда «Компании» — справа от дорожки, перед ёлкой: ёлка становится её фоном
+  const canes = [place(cane(1.9), 0.72, 2.95, -0.9), place(cane(1.9), 1.28, 2.95, 2.4)];
   const garland = new THREE.Group();
   world.add(garland);
-  const garlandAngle = Math.PI * 1.5;
+  const garlandAngle = 1.0;
   const bulbGeo = new THREE.IcosahedronGeometry(0.085, 1);
   function setGarland(hues) {
     garland.clear();
@@ -114,7 +124,9 @@ export function createScene(canvas, opts = {}) {
       bulb.scale.y = 1.35;
       bulb.position.copy(p).add(new THREE.Vector3(0, -0.1, 0));
       bulb.userData.phase = i;
-      garland.add(bulb);
+      const halo = glowSprite('255,220,170', 0.32);
+      halo.position.copy(bulb.position);
+      garland.add(bulb, halo);
     });
   }
   setGarland([]);
@@ -127,11 +139,11 @@ export function createScene(canvas, opts = {}) {
     c.rotation.y = i;
     world.add(c);
   };
-  for (let r = 3.55, i = 0; r >= 1.3; r -= 0.56, i++) stone(at(Math.PI / 2 + Math.sin(r * 2.2) * 0.07, r), i);
+  for (let r = 3.55, i = 0; r >= 1.85; r -= 0.56, i++) stone(at(Math.PI / 2 + Math.sin(r * 2.2) * 0.07, r), i);
   const fork = at(Math.PI / 2, 2.6), mail = at(box.userData.angle, box.userData.r - 0.45);
   for (let k = 1; k <= 4; k++) stone(fork.clone().lerp(mail, k / 4.4), k + 9);
   // Кованые фонари вдоль дорожки
-  const lamps = [place(lantern(), Math.PI / 2 + 0.33, 2.95, 0.3), place(lantern(), Math.PI / 2 - 0.3, 1.85, 1.1)];
+  const lamps = [place(lantern(), Math.PI / 2 + 0.3, 3.05, 0.3), place(lantern(), Math.PI / 2 - 0.27, 2.35, 1.1)];
 
   // Облака вокруг острова: медленно плывут по кругу независимо от его вращения
   // Облака висят позади острова (камера всегда спереди) и медленно дрейфуют вбок
@@ -143,26 +155,35 @@ export function createScene(canvas, opts = {}) {
     return c;
   });
 
-  // Снег: мягкие хлопья вокруг острова
-  const flakes = 320;
-  const snowGeo = new THREE.BufferGeometry();
-  const sp = new Float32Array(flakes * 3);
-  for (let i = 0; i < flakes; i++) {
-    const a = Math.random() * Math.PI * 2, r = Math.random() * 9;
-    sp.set([Math.cos(a) * r, Math.random() * 12 - 3, Math.sin(a) * r], i * 3);
-  }
-  snowGeo.setAttribute('position', new THREE.BufferAttribute(sp, 3));
+  // Снег в три слоя: мелкая крупа, крупные медленные хлопья и редкие большие хлопья у самой камеры — так видна глубина
   const dot = document.createElement('canvas');
   dot.width = dot.height = 64;
   const dg = dot.getContext('2d');
   const grad = dg.createRadialGradient(32, 32, 0, 32, 32, 32);
+  // Белая сердцевина и холодный голубоватый край — хлопья видны и на светлом небе, и на хвое
   grad.addColorStop(0, 'rgba(255,255,255,1)');
-  grad.addColorStop(0.5, 'rgba(255,255,255,.8)');
-  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  grad.addColorStop(0.42, 'rgba(255,255,255,.95)');
+  grad.addColorStop(0.62, 'rgba(150,175,210,.55)');
+  grad.addColorStop(1, 'rgba(150,175,210,0)');
   dg.fillStyle = grad;
   dg.fillRect(0, 0, 64, 64);
-  const snowMat = new THREE.PointsMaterial({ size: 0.13, map: new THREE.CanvasTexture(dot), transparent: true, depthWrite: false });
-  scene.add(new THREE.Points(snowGeo, snowMat));
+  const flakeTex = new THREE.CanvasTexture(dot);
+  const snowLayers = [
+    { n: 1100, size: 0.1, speed: 0.55, sway: 0.25, box: [11, 14, 11], opacity: 0.85 },
+    { n: 320, size: 0.22, speed: 0.35, sway: 0.4, box: [10, 14, 10], opacity: 0.95 },
+    { n: 50, size: 0.55, speed: 0.6, sway: 0.5, box: [6, 10, 4], z: 9, opacity: 0.7 },
+  ].map((L) => {
+    const geo = new THREE.BufferGeometry();
+    const arr = new Float32Array(L.n * 3), seeds = new Float32Array(L.n);
+    for (let i = 0; i < L.n; i++) {
+      arr.set([(Math.random() - 0.5) * 2 * L.box[0], Math.random() * L.box[1] - 4, (L.z || 0) + (Math.random() - 0.5) * 2 * L.box[2]], i * 3);
+      seeds[i] = Math.random();
+    }
+    geo.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+    const points = new THREE.Points(geo, new THREE.PointsMaterial({ size: L.size, map: flakeTex, transparent: true, opacity: L.opacity, depthWrite: false }));
+    scene.add(points);
+    return { ...L, geo, seeds };
+  });
 
   // Салют из конфет при распаковке
   const burst = new THREE.InstancedMesh(new THREE.SphereGeometry(0.07, 10, 8), candy({ color: '#ffffff' }), 80);
@@ -179,17 +200,18 @@ export function createScene(canvas, opts = {}) {
   // angle — угол предмета на острове (его доворачиваем к камере), y — высота цели, dist — отъезд, up — подъём камеры.
   // С панелью снизу кадр сдвигается вверх смещением проекции, чтобы предмет оставался над ней
   const SHOTS = {
-    home: { angle: null, y: 0.3, dist: 12.5, up: 5.6 },
+    home: { angle: null, y: 1.0, dist: 13, up: 5.2 },
     // Кадры для оформления бота: аватарка и стартовая анимация
-    avatar: { angle: Math.PI / 2, r: 0.2, y: 0.95, dist: 4.6, up: 1.7 },
+    avatar: { angle: GA, r: GR, y: 0.85, dist: 4.4, up: 1.5 },
     poster: { angle: null, y: 0.2, dist: 13, up: 5.4 },
     letter: { angle: box.userData.angle, r: box.userData.r, y: 1.15, dist: 4.6, up: 1.2 },
     sent: { angle: box.userData.angle, r: box.userData.r, y: 1, dist: 6.8, up: 1.8 },
-    // Гирлянда стоит перед лесом, поэтому её снимаем изнутри острова, поверх подарков
-    circle: { angle: garlandAngle, r: 2.2, y: 1.45, dist: 4.4, up: 1.7, inside: true },
-    santa: { angle: Math.PI / 2, r: 0.2, y: 0.9, dist: 5.4, up: 2.4 },
-    gift: { angle: Math.PI / 2, r: 0.2, y: 0.8, dist: 6.2, up: 2 },
-    ideas: { angle: Math.PI / 2, r: 0.2, y: 0.9, dist: 5, up: 1.8 },
+    // Гирлянда спереди острова, за ней ёлка
+    circle: { angle: garlandAngle, r: 2.95, y: 1.5, dist: 4.6, up: 0.9 },
+    santa: { angle: GA, r: GR, y: 0.9, dist: 5.2, up: 2.2 },
+    tree: { angle: Math.PI / 2, r: 0, y: 2.1, dist: 9.5, up: 1.4 },
+    gift: { angle: GA, r: GR, y: 0.8, dist: 5.6, up: 1.8 },
+    ideas: { angle: GA, r: GR, y: 0.9, dist: 5, up: 1.7 },
     how: { angle: Math.PI * 0.82, r: 2.7, y: 0.9, dist: 4.6, up: 1.4 },
     elves: { angle: 2.4, r: 3, y: 0.9, dist: 6, up: 2.4 },
   };
@@ -217,7 +239,8 @@ export function createScene(canvas, opts = {}) {
   // Предметы — пункты меню: над каждым висит табличка, касание оживляет предмет и открывает его раздел.
   // Остров можно крутить пальцем; таблички предметов на дальней стороне гаснут
   const spots = {
-    ideas: { obj: hero, y: 2.1 },
+    ideas: { obj: hero, y: 1.9 },
+    world: { obj: tree, y: tree.userData.top + 0.75 },
     letter: { obj: box, y: 1.85 },
     circles: { obj: canes[0], mid: canes[1], y: 2.5 },
     how: { obj: snowy, y: 2 },
@@ -230,7 +253,7 @@ export function createScene(canvas, opts = {}) {
   const v3 = new THREE.Vector3(), v3b = new THREE.Vector3(), ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
   function setHotspots(list) {
     layer.textContent = '';
-    for (const sp of Object.values(spots)) sp.el = null;
+    for (const sp of Object.values(spots)) { sp.el = null; sp.w = 0; }
     for (const { id, label, badge } of list) {
       const sp = spots[id];
       if (!sp) continue;
@@ -328,13 +351,32 @@ export function createScene(canvas, opts = {}) {
       l.userData.halo.scale.setScalar(0.95 * f);
     });
     for (const b of garland.children) if (b.userData.phase != null) b.material.emissiveIntensity = 0.8 + Math.sin((P ? (t * TAU * 3) / P : t * 2.2) + b.userData.phase * 1.7) * 0.6;
-    const p = snowGeo.attributes.position.array;
-    for (let i = 0; i < flakes; i++) {
-      p[i * 3 + 1] -= dt * (P ? 12 / P : 0.3 + (i % 5) * 0.06);
-      if (!P) p[i * 3] += Math.sin(t * 0.7 + i) * dt * 0.06;
-      if (p[i * 3 + 1] < -3) p[i * 3 + 1] = 9;
+    // Снег: падает с ветерком; в режиме съёмки — строго за период, чтобы петля была бесшовной
+    for (const L of snowLayers) {
+      const p = L.geo.attributes.position.array, span = L.box[1];
+      for (let i = 0; i < L.n; i++) {
+        const sd = L.seeds[i];
+        p[i * 3 + 1] -= dt * (P ? span / P : L.speed * (0.7 + sd * 0.6));
+        if (!P) p[i * 3] += (Math.sin(t * (0.5 + sd) + sd * 20) * L.sway + 0.12) * dt;
+        if (p[i * 3 + 1] < -4) p[i * 3 + 1] += span;
+        if (p[i * 3] > L.box[0]) p[i * 3] -= L.box[0] * 2;
+      }
+      L.geo.attributes.position.needsUpdate = true;
     }
-    snowGeo.attributes.position.needsUpdate = true;
+    // Ёлка: огоньки мерцают вразнобой, звезда медленно поворачивается и дышит сиянием, искры вспыхивают и гаснут
+    const tu = tree.userData, tw = P ? TAU / P : 1;
+    for (const l of tu.lights) {
+      const k = 0.55 + 0.45 * Math.sin(t * 3 * (P ? tw * P / 3 : 1) + l.phase * 6);
+      l.bulb.material.emissiveIntensity = 1.2 + k * 2;
+      l.halo.material.opacity = 0.35 + k * 0.65;
+    }
+    tu.star.rotation.y = P ? (t * TAU) / P : t * 0.6;
+    tu.starGlow.scale.setScalar(1.25 + Math.sin(P ? (t * TAU * 2) / P : t * 1.8) * 0.2);
+    for (const s2 of tu.sparkles) {
+      const v = Math.max(0, Math.sin((P ? (t * TAU * 3) / P : t * s2.speed) + s2.phase * 7));
+      s2.sp.material.opacity = v ** 3;
+      s2.sp.scale.setScalar(0.06 + v * 0.16);
+    }
 
     flagUp += ((shotName === 'sent' || spots.letter.hop ? 1 : 0) - flagUp) * Math.min(1, dt * 3);
     box.userData.flag.rotation.x = -(1 - ease(flagUp)) * (Math.PI / 2);
@@ -392,6 +434,8 @@ export function createScene(canvas, opts = {}) {
     // Таблички следуют за предметами; на дальней стороне острова и вне общего плана гаснут
     const home = shotName === 'home';
     layer.classList.toggle('on', home);
+    // Сначала считаем, где должна стоять каждая табличка, потом разводим налезающие: дальняя уходит выше
+    const placed = [];
     for (const sp of Object.values(spots)) {
       if (!sp.el) continue;
       sp.obj.getWorldPosition(v3);
@@ -400,12 +444,27 @@ export function createScene(canvas, opts = {}) {
       const depth = v3.z;
       v3.project(camera);
       const vis = home ? Math.max(0, Math.min(1, (depth + 1.4) / 1.6)) : 0;
-      // Табличка не выходит за край экрана: держим её центр в 72 px от краёв
-      const lx = Math.max(72, Math.min(innerWidth - 72, ((v3.x + 1) / 2) * innerWidth));
-      sp.el.style.transform = `translate(${lx}px, ${((1 - v3.y) / 2) * innerHeight}px)`;
-      sp.el.style.opacity = vis;
-      sp.el.style.zIndex = Math.round(depth * 10 + 100);
-      sp.el.style.pointerEvents = vis > 0.5 ? 'auto' : 'none';
+      const x = Math.max(72, Math.min(innerWidth - 72, ((v3.x + 1) / 2) * innerWidth));
+      placed.push({ sp, x, y: ((1 - v3.y) / 2) * innerHeight, depth, vis, w: sp.w || (sp.w = sp.el.firstChild.offsetWidth) || 110 });
+    }
+    placed.sort((a, b) => b.depth - a.depth);
+    for (let i = 0; i < placed.length; i++) {
+      const p = placed[i];
+      if (p.vis < 0.2) continue;
+      for (let k = 0; k < i; k++) {
+        const q = placed[k];
+        if (q.vis < 0.2) continue;
+        if (Math.abs(p.x - q.x) < (p.w + q.w) / 2 + 6 && Math.abs(p.y - q.y) < 36) p.y = q.y - 38;
+      }
+    }
+    // Таблички не заходят на заголовок сверху
+    const minY = opts.labelTop ?? 150;
+    for (const p of placed) {
+      p.y = Math.max(minY, p.y);
+      p.sp.el.style.transform = `translate(${p.x}px, ${p.y}px)`;
+      p.sp.el.style.opacity = p.vis;
+      p.sp.el.style.zIndex = Math.round(p.depth * 10 + 100);
+      p.sp.el.style.pointerEvents = p.vis > 0.5 ? 'auto' : 'none';
     }
   }
 

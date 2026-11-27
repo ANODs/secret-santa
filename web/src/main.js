@@ -156,6 +156,7 @@ SCREENS.home = async () => {
   }
   // Меню — сам остров: таблички над предметами, касание открывает раздел
   scene.hotspots([
+    { id: 'world', label: T.navWorld },
     { id: 'ideas', label: T.navIdeas },
     { id: 'letter', label: w.card ? T.myLetter : T.navLetter },
     { id: 'circles', label: T.navCircles, badge: me.circles.length || '' },
@@ -266,14 +267,14 @@ SCREENS.circles = async () => {
 };
 
 SCREENS.circle = async (id) => {
-  scene.shot('circle', true);
+  scene.shot(id === 'world' ? 'tree' : 'circle', true);
   loading();
   me ||= await api('GET', 'me');
   const c = await api('GET', `circle/${id}`);
   scene.garland(c.faces.length ? c.faces.map((f) => f[0]) : []);
   const mine = [...me.santa, ...me.ward].filter((p) => p.circle === c.id);
   const people = c.world ? '' : c.faces.map((f) => `<div class="row" style="cursor:default">${dot(f[0], f[1])}<div class="grow"><b>${esc(f[2])}</b></div></div>`).join('');
-  sheet('circle', `
+  sheet(c.world ? 'tree' : 'circle', `
     <p class="eyebrow" style="text-align:left">${c.world ? T.world : T.people(c.count)}${c.owner ? ` · ${T.owner}` : ''}</p>
     <h1>${esc(c.world ? T.letters(c.count) : c.name)}</h1>
     ${countdown(c.status === 'open' ? c.draw_at : c.gift_by)}
@@ -503,7 +504,7 @@ scene.onPick((id) => {
   if (current?.name !== 'home') return;
   haptic('medium');
   const w = me?.world;
-  const to = { ideas: ['ideas'], circles: ['circles'], how: ['how'], elves: ['elves'], letter: w?.status === 'open' ? ['letter', 'world'] : ['circles'] }[id];
+  const to = { world: ['circle', 'world'], ideas: ['ideas'], circles: ['circles'], how: ['how'], elves: ['elves'], letter: w?.status === 'open' ? ['letter', 'world'] : ['circles'] }[id];
   setTimeout(() => go(...to), 420);
 });
 

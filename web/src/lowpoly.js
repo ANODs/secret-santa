@@ -133,16 +133,18 @@ export function island(heightAt, rand) {
 }
 
 // Ель: ярусы-конусы, у каждого края пальцами свисают лапы, сверху ярусов лежит снег
-export function pine(h, rand, { star = false } = {}) {
+export function pine(h, rand, { star = false, tiers = 4, width = 1 } = {}) {
   const g = new THREE.Group();
   const trunk = new THREE.Mesh(jitter(new THREE.CylinderGeometry(0.06 * h, 0.1 * h, 0.4 * h, 6), 0.015, rand), mat(C.bark));
   trunk.position.y = 0.2 * h;
   g.add(trunk);
-  const tiers = 4, snowMat = mat(C.snow, { roughness: 0.7 });
+  const snowMat = mat(C.snow, { roughness: 0.7 }), info = [];
   let top = 0;
+  const step = 1.2 / tiers;
   for (let t = 0; t < tiers; t++) {
-    const r = (0.62 - t * 0.12) * h, th = (0.62 - t * 0.06) * h, y = 0.32 * h + t * 0.3 * h + th / 2;
-    const segs = 9 - (t > 1 ? 2 : 0);
+    const r = (0.62 - t * 0.48 / tiers) * h * width, th = (0.62 - t * 0.24 / tiers) * h, y = 0.32 * h + t * step * h + th / 2;
+    const segs = 9 - (t > tiers / 2 ? 2 : 0);
+    info.push({ y, th, r, segs });
     const make = (radius, height, droop) => {
       const geo = new THREE.ConeGeometry(radius, height, segs, 2);
       const p = geo.attributes.position;
@@ -154,7 +156,7 @@ export function pine(h, rand, { star = false } = {}) {
       }
       return jitter(geo, 0.03 * h, rand);
     };
-    const cone = new THREE.Mesh(make(r, th, 0.09 * h), mat(C.pine[Math.min(2, Math.max(0, t - 1 + (rand() > 0.5 ? 1 : 0)))]));
+    const cone = new THREE.Mesh(make(r, th, 0.09 * h), mat(C.pine[Math.min(2, Math.max(0, Math.round((t / tiers) * 3) - 1 + (rand() > 0.5 ? 1 : 0)))]));
     cone.position.y = y;
     cone.rotation.y = rand() * TAU;
     g.add(cone);
@@ -172,6 +174,8 @@ export function pine(h, rand, { star = false } = {}) {
     g.add(s);
   }
   g.rotation.z = (rand() - 0.5) * 0.06;
+  g.userData.tiers = info;
+  g.userData.top = top;
   return shadowy(g);
 }
 
@@ -386,14 +390,13 @@ export function snowman(rand) {
   g.add(scarf, tail);
   const hatMat = mat('#3d3644', { roughness: 0.6 });
   const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.27, 0.035, 10), hatMat);
-  brim.position.y = 1.62;
+  brim.position.y = 1.6;
   const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.18, 0.28, 10), hatMat);
-  crown.position.y = 1.78;
+  crown.position.y = 1.76;
   const band = new THREE.Mesh(new THREE.CylinderGeometry(0.183, 0.183, 0.05, 10), mat(C.red));
-  band.position.y = 1.68;
+  band.position.y = 1.66;
   const hat = new THREE.Group();
   hat.add(brim, crown, band);
-  hat.rotation.z = 0.12;
   g.add(hat);
   return shadowy(g);
 }
@@ -490,5 +493,88 @@ export function cloud(rand) {
     s.scale.y = 0.75;
     g.add(s);
   }
+  return g;
+}
+
+// Мягкое пятно света для ореолов, искр и звезды
+const glowCache = {};
+export function glowTexture(color = '255,214,140') {
+  if (glowCache[color]) return glowCache[color];
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const x = c.getContext('2d');
+  const grad = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+  grad.addColorStop(0, `rgba(${color},1)`);
+  grad.addColorStop(0.25, `rgba(${color},0.45)`);
+  grad.addColorStop(1, `rgba(${color},0)`);
+  x.fillStyle = grad;
+  x.fillRect(0, 0, 128, 128);
+  return (glowCache[color] = new THREE.CanvasTexture(c));
+}
+export const glowSprite = (color, size) => {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(color), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  s.scale.setScalar(size);
+  return s;
+};
+
+// Большая наряженная ёлка в центре острова: шары на кончиках лап, спираль огоньков, звезда с сиянием и искры вокруг
+export function bigTree(rand) {
+  const H = 3.3;
+  const tree = pine(H, rand, { tiers: 6, width: 0.72 });
+  const g = new THREE.Group();
+  g.add(tree);
+  tree.rotation.z = 0;
+  const colors = [C.red, C.butter, C.blue, C.lilac, C.mint, '#ffffff'];
+  // Шары висят на кончиках нижних лап каждого яруса
+  tree.userData.tiers.forEach((t, ti) => {
+    for (let k = 0; k < t.segs; k++) {
+      if ((k + ti) % 2) continue;
+      const a = (k / t.segs) * Math.PI * 2 + ti * 0.4;
+      const ball = new THREE.Mesh(new THREE.IcosahedronGeometry(0.07 + (5 - ti) * 0.008, 1), gloss({ color: colors[(k + ti) % colors.length], metalness: 0.35, roughness: 0.2 }));
+      ball.position.set(Math.cos(a) * t.r * 0.98, t.y - t.th / 2 - 0.02, Math.sin(a) * t.r * 0.98);
+      ball.castShadow = true;
+      g.add(ball);
+    }
+  });
+  // Огоньки по спирали: от низа к макушке, радиус сужается вместе с ёлкой
+  const lights = [];
+  const bulbGeo = new THREE.IcosahedronGeometry(0.055, 0);
+  const warm = ['#fff1c4', '#ffc24a', '#ff6f7a', '#8fd0ff', '#ffe38a'];
+  const n = 70, base = tree.userData.tiers[0], topY = tree.userData.top;
+  for (let i = 0; i < n; i++) {
+    const u = i / n, y = base.y - base.th * 0.3 + u * (topY - base.y);
+    const r = (1 - u) * base.r * 0.92 + 0.06;
+    const a = u * Math.PI * 2 * 5.5;
+    const col = new THREE.Color(warm[i % warm.length]);
+    const bulb = new THREE.Mesh(bulbGeo, new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 2.4, flatShading: true }));
+    bulb.position.set(Math.cos(a) * r, y, Math.sin(a) * r);
+    const halo = glowSprite(['255,226,150', '255,190,90', '255,120,130', '150,210,255', '255,230,140'][i % 5], 0.42);
+    halo.position.copy(bulb.position);
+    g.add(bulb, halo);
+    lights.push({ bulb, halo, phase: rand() * 10 });
+  }
+  // Звезда: объёмная пятиконечная, золотая, с медленно дышащим сиянием
+  const shape = new THREE.Shape();
+  for (let i = 0; i < 10; i++) {
+    const r = i % 2 ? 0.11 : 0.27, a = (i / 10) * Math.PI * 2 + Math.PI / 2;
+    i ? shape.lineTo(Math.cos(a) * r, Math.sin(a) * r) : shape.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+  }
+  const starGeo = new THREE.ExtrudeGeometry(shape, { depth: 0.06, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.03, bevelSegments: 1 });
+  starGeo.center();
+  const star = new THREE.Mesh(starGeo, gloss({ color: '#ffcf5a', emissive: '#ffb627', emissiveIntensity: 0.9, metalness: 0.5, roughness: 0.25 }));
+  star.position.y = topY + 0.22;
+  const starGlow = glowSprite('255,205,110', 1.3);
+  starGlow.position.copy(star.position);
+  g.add(star, starGlow);
+  // Искры: мелкие вспышки вокруг ёлки, загораются и гаснут по очереди
+  const sparkles = [];
+  for (let i = 0; i < 36; i++) {
+    const sp = glowSprite('255,245,220', 0.12);
+    const u = rand(), a = rand() * Math.PI * 2, r = (1 - u) * base.r * 1.25 + 0.25;
+    sp.position.set(Math.cos(a) * r, 0.3 + u * (topY + 0.3), Math.sin(a) * r);
+    sparkles.push({ sp, phase: rand() * 10, speed: 1.5 + rand() * 2 });
+    g.add(sp);
+  }
+  g.userData = { lights, star, starGlow, sparkles, top: topY };
   return g;
 }
