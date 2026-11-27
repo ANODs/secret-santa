@@ -54,7 +54,7 @@ const EN = {
   'Тайный Санта': 'Secret Santa',
   'до вскрытия': 'until unwrapping',
   'до жеребьёвки': 'until the draw',
-  'Создать свой круг': 'Start your own circle',
+  'Своя компания': 'Start a group',
   'Написать письмо': 'Write a letter',
   'Моё письмо': 'My letter',
   'К подарку': 'To the gift',
