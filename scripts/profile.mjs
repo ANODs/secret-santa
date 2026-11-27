@@ -6,16 +6,32 @@ import { pathToFileURL } from 'node:url';
 const PROFILE = {
   ru: {
     name: 'Санта от души',
-    short: 'Тайный Санта, где подарки делают, а не покупают: видео с друзьями, трек, квест-сайт.',
-    description: 'Тайный Санта, где подарки делают своими руками.\n\n✉️ Напиши письмо: что тебя радует и какой подарок ты хочешь\n🎲 После жеребьёвки получишь подопечного\n🎬 Сделай ему подарок: видео с друзьями, трек, квест-сайт, комикс\n🤫 Всё анонимно, вопросы — через бота\n🎁 Открыл подарок — узнал Санту и получил его Telegram\n\nНичего не покупаем. Вкладываем время.',
-    commands: [['start', 'Открыть Санту'], ['santa', 'Виджет с гирляндой']],
+    short: 'Тайный Санта, где подарки делают своими руками. Видео с друзьями, песня, квест — вместо покупок.',
+    description: `Тайный Санта, где дарят не вещи, а тепло 🎄
+
+✉️ Расскажи о себе: что любишь, что слушаешь, каким был твой год
+🎲 После жеребьёвки получишь подопечного и всю его анкету
+🛠 Сделай подарок своими руками: видео с друзьями, трек, квест-сайт, комикс
+🤫 Ты знаешь, кому даришь, а он тебя — нет
+🎁 В назначенный день подарок ждёт под ёлкой
+
+Играть можно со всеми или своей компанией.`,
+    commands: [['start', 'Открыть Санту'], ['santa', 'Гирлянда с участниками'], ['mute', 'Выключить или включить рассылки']],
     button: 'Санта',
   },
   en: {
     name: 'Heartmade Santa',
-    short: 'A Secret Santa where gifts are made, not bought: a video with friends, a song, a quest site.',
-    description: 'A Secret Santa where gifts are handmade.\n\n✉️ Write a letter: what makes you happy and what gift you would love\n🎲 After the draw you get a giftee\n🎬 Make them a gift: a video with friends, a song, a quest site, a comic\n🤫 Fully anonymous, questions go through the bot\n🎁 Open your gift to meet your Santa and get their Telegram\n\nNothing is bought. Time is what we give.',
-    commands: [['start', 'Open Santa'], ['santa', 'Garland widget']],
+    short: 'A Secret Santa where gifts are handmade. A video with friends, a song, a quest — instead of shopping.',
+    description: `A Secret Santa where you give warmth, not things 🎄
+
+✉️ Tell about yourself: what you love, listen to, how your year went
+🎲 After the draw you get a giftee and their whole profile
+🛠 Make a gift by hand: a video with friends, a song, a quest website, a comic
+🤫 You know who you give to; they don’t know you
+🎁 On the day, the gift waits under the tree
+
+Play with everyone or with your own group.`,
+    commands: [['start', 'Open Santa'], ['santa', 'Garland of members'], ['mute', 'Turn broadcasts off or on']],
     button: 'Santa',
   },
 };

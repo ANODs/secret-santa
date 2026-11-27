@@ -9,17 +9,18 @@ const mode = q.get('mode') || 'start';
 const sink = `http://localhost:${q.get('sink') || 5199}`;
 const log = (t) => (document.getElementById('log').textContent = t);
 
-const SKY = ['#d7e6f7', '#e9f0f8', '#fbf3ea'];
+// Сумерки: глубокий синий сверху, сиреневый и тёплый персиковый у горизонта — фонари и огоньки на этом фоне светятся
+const SKY = [[0, '#1f2650'], [0.45, '#4f5590'], [0.78, '#c98fa3'], [1, '#f5c29c']];
 const sky = (g, w, h) => {
   const grad = g.createLinearGradient(0, 0, 0, h);
-  SKY.forEach((c, i) => grad.addColorStop(i / 2, c));
+  SKY.forEach(([at, c]) => grad.addColorStop(at, c));
   g.fillStyle = grad;
   g.fillRect(0, 0, w, h);
 };
 const vignette = (g, w, h) => {
   const v = g.createRadialGradient(w / 2, h * 0.45, Math.min(w, h) * 0.35, w / 2, h * 0.45, Math.max(w, h) * 0.75);
   v.addColorStop(0, 'rgba(42,34,48,0)');
-  v.addColorStop(1, 'rgba(42,34,48,0.14)');
+  v.addColorStop(1, 'rgba(15,12,30,0.35)');
   g.fillStyle = v;
   g.fillRect(0, 0, w, h);
 };
@@ -32,11 +33,12 @@ await document.fonts.ready;
 const gl = document.getElementById('gl'), out = document.getElementById('out'), g = out.getContext('2d');
 
 if (mode === 'avatar') {
-  // Квадрат 1024: подарок крупно, по центру, на небе. Telegram обрежет кругом — главное в центре
+  // Квадрат 1024: наряженная ёлка целиком со звездой и подарками в сумерках. Telegram обрежет кругом — главное в центре
   const S = 1024;
   out.width = out.height = S;
-  const scene = createScene(gl, { manual: true, width: S, height: S, period: 8 });
-  scene.shot('avatar', false);
+  const scene = createScene(gl, { manual: true, width: S, height: S, period: 8, mood: 'evening' });
+  scene.isolate();
+  scene.shot('avatarTree', false);
   scene.snap();
   for (let i = 0; i < 30; i++) scene.step(1 / 30);
   sky(g, S, S);
@@ -46,33 +48,38 @@ if (mode === 'avatar') {
   await send('done/avatar', '');
   log('avatar done');
 } else {
-  // 640×360, 12.5 кадра в секунду, ровно один оборот острова — петля без шва
-  const W = 640, H = 360, SC = 2, FPS = 12.5, PERIOD = 8, N = PERIOD * FPS;
+  // 640×360, синемаграф: остров стоит, живут снег, огоньки, фонари, звезда и облака. Петля 4 секунды без шва,
+  // а неподвижный фон позволяет уложиться в лимит BotFather — 1 МБ на GIF
+  const W = 640, H = 360, SC = 2, FPS = 10, PERIOD = 4, N = PERIOD * FPS;
   out.width = W;
   out.height = H;
-  const scene = createScene(gl, { manual: true, width: W * SC, height: H * SC, period: PERIOD });
+  const scene = createScene(gl, { manual: true, width: W * SC, height: H * SC, period: PERIOD, mood: 'evening', still: true });
   scene.shot('poster', false);
   scene.snap();
   for (let i = 0; i < N; i++) {
     scene.step(1 / FPS);
     sky(g, W, H);
-    g.drawImage(gl, 150, 0, W, H);
+    g.drawImage(gl, 140, 0, W, H);
     vignette(g, W, H);
-    g.fillStyle = 'rgba(42,34,48,0.56)';
+    // Тёплый текст с мягким свечением
+    g.shadowColor = 'rgba(255,190,120,0.55)';
+    g.shadowBlur = 14;
+    g.fillStyle = 'rgba(255,236,214,0.75)';
     g.font = '800 11px Nunito';
     g.letterSpacing = '3px';
     g.fillText('ТАЙНЫЙ САНТА', 36, 128);
     g.letterSpacing = '0px';
-    g.fillStyle = '#2a2230';
+    g.fillStyle = '#fff3e4';
     g.font = 'italic 600 50px "Playfair Display"';
     g.fillText('Санта', 34, 180);
-    g.fillStyle = '#e5484d';
+    g.fillStyle = '#ffb27a';
     g.font = '600 46px "Playfair Display"';
     g.fillText('от души', 34, 226);
-    g.fillStyle = 'rgba(42,34,48,0.66)';
+    g.fillStyle = 'rgba(255,236,214,0.85)';
     g.font = '700 15px Nunito';
     g.fillText('Подарки, которые делают,', 36, 262);
     g.fillText('а не покупают', 36, 282);
+    g.shadowBlur = 0;
     await send(`frame/start/${i}`, out.toDataURL('image/png'));
     log(`start ${i + 1}/${N}`);
   }

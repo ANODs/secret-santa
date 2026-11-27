@@ -17,17 +17,19 @@ export function createScene(canvas, opts = {}) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.1;
+  // Вечер (opts.mood = 'evening') — для оформления бота: сумерки, низкое тёплое солнце, ярче фонари и огоньки
+  const EVE = opts.mood === 'evening';
+  renderer.toneMappingExposure = EVE ? 1.25 : 1.1;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   const scene = new THREE.Scene();
-  scene.fog = new THREE.Fog(C.sky, 16, 34);
+  scene.fog = new THREE.Fog(EVE ? '#5d5a8a' : C.sky, EVE ? 18 : 16, EVE ? 40 : 34);
   const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
 
   // Свет для граней: тёплое солнце сбоку и холодное небо — каждая грань получает свой оттенок
-  scene.add(new THREE.HemisphereLight('#dfeaff', '#ffe2c8', 1.25));
-  const sun = new THREE.DirectionalLight('#fff0dc', 3.1);
-  sun.position.set(6, 9, 5);
+  scene.add(new THREE.HemisphereLight(EVE ? '#8f9bd6' : '#dfeaff', EVE ? '#ffb48a' : '#ffe2c8', EVE ? 0.9 : 1.25));
+  const sun = new THREE.DirectionalLight(EVE ? '#ffb36b' : '#fff0dc', EVE ? 2.2 : 3.1);
+  sun.position.set(EVE ? 8 : 6, EVE ? 4.5 : 9, EVE ? 3 : 5);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.camera.left = sun.shadow.camera.bottom = -6;
@@ -36,7 +38,7 @@ export function createScene(canvas, opts = {}) {
   sun.shadow.bias = -0.0005;
   sun.shadow.normalBias = 0.02;
   scene.add(sun);
-  const rim = new THREE.DirectionalLight('#c8dcff', 1.4);
+  const rim = new THREE.DirectionalLight(EVE ? '#9aa8ff' : '#c8dcff', EVE ? 1.8 : 1.4);
   rim.position.set(-6, 4, -6);
   scene.add(rim);
 
@@ -56,7 +58,8 @@ export function createScene(canvas, opts = {}) {
     const r = Math.hypot(x, z);
     return y - Math.max(0, r - 3.7) * 0.25;
   };
-  world.add(island(heightAt, rand));
+  const ground = island(heightAt, rand);
+  world.add(ground);
 
   // Расстановка: угол на острове и радиус. По углу остров доворачивается к камере в нужном кадре
   const place = (obj, angle, r, rotY = 0) => {
@@ -203,7 +206,8 @@ export function createScene(canvas, opts = {}) {
     home: { angle: null, y: 1.0, dist: 13, up: 5.2 },
     // Кадры для оформления бота: аватарка и стартовая анимация
     avatar: { angle: GA, r: GR, y: 0.85, dist: 4.4, up: 1.5 },
-    poster: { angle: null, y: 0.2, dist: 13, up: 5.4 },
+    poster: { angle: null, y: 2.15, dist: 14.5, up: 2.6 },
+    avatarTree: { angle: GA + 0.35, r: 0, y: 2.85, dist: 13.6, up: 0.45 },
     letter: { angle: box.userData.angle, r: box.userData.r, y: 1.15, dist: 4.6, up: 1.2 },
     sent: { angle: box.userData.angle, r: box.userData.r, y: 1, dist: 6.8, up: 1.8 },
     // Гирлянда спереди острова, за ней ёлка
@@ -326,7 +330,7 @@ export function createScene(canvas, opts = {}) {
     const t = elapsed;
 
     // Общий план медленно вращается; в остальных кадрах остров стоит, повернув нужный предмет к нам
-    if (shot.angle == null) { if (!drag?.moved) spin += dt * (P ? TAU / P : 0.08); world.rotation.y += (spin - world.rotation.y) * (drag?.moved ? 0.25 : 0.03); }
+    if (shot.angle == null) { if (!drag?.moved && !opts.still) spin += dt * (P ? TAU / P : 0.08); world.rotation.y += (spin - world.rotation.y) * (drag?.moved ? 0.25 : 0.03); }
     else { world.rotation.y += (goal.rot - world.rotation.y) * Math.min(1, dt * 2.2); spin = world.rotation.y; }
     if (opts.manual) world.rotation.y = shot.angle == null ? spin : goal.rot;
     floater.position.y = Math.sin(P ? (t * TAU) / P : t * 0.6) * 0.08;
@@ -346,9 +350,10 @@ export function createScene(canvas, opts = {}) {
     }
     // Фонари чуть мерцают, как свеча
     lamps.forEach((l, i) => {
-      const f = 1 + Math.sin(t * 7 + i * 2) * 0.05 + Math.sin(t * 13.3 + i) * 0.04;
-      l.userData.light.intensity = 2.4 * f;
-      l.userData.halo.scale.setScalar(0.95 * f);
+      // При съёмке петли мерцание кратно периоду, иначе — как живое пламя
+      const f = P ? 1 + Math.sin((t * TAU * 6) / P + i * 2) * 0.06 : 1 + Math.sin(t * 7 + i * 2) * 0.05 + Math.sin(t * 13.3 + i) * 0.04;
+      l.userData.light.intensity = (EVE ? 5 : 2.4) * f;
+      l.userData.halo.scale.setScalar((EVE ? 1.5 : 0.95) * f);
     });
     for (const b of garland.children) if (b.userData.phase != null) b.material.emissiveIntensity = 0.8 + Math.sin((P ? (t * TAU * 3) / P : t * 2.2) + b.userData.phase * 1.7) * 0.6;
     // Снег: падает с ветерком; в режиме съёмки — строго за период, чтобы петля была бесшовной
@@ -370,8 +375,9 @@ export function createScene(canvas, opts = {}) {
       l.bulb.material.emissiveIntensity = 1.2 + k * 2;
       l.halo.material.opacity = 0.35 + k * 0.65;
     }
-    tu.star.rotation.y = P ? (t * TAU) / P : t * 0.6;
-    tu.starGlow.scale.setScalar(1.25 + Math.sin(P ? (t * TAU * 2) / P : t * 1.8) * 0.2);
+    // На аватарке звезда смотрит прямо в камеру; в остальное время медленно вращается
+    tu.star.rotation.y = isolated ? -world.rotation.y : P ? (t * TAU) / P : t * 0.6;
+    tu.starGlow.scale.setScalar((EVE ? 2 : 1.25) + Math.sin(P ? (t * TAU * 2) / P : t * 1.8) * 0.2);
     for (const s2 of tu.sparkles) {
       const v = Math.max(0, Math.sin((P ? (t * TAU * 3) / P : t * s2.speed) + s2.phase * 7));
       s2.sp.material.opacity = v ** 3;
@@ -475,7 +481,17 @@ export function createScene(canvas, opts = {}) {
     cam.look.copy(goal.look);
   } else loop();
 
+  // Для аватарки: на острове остаются только ёлка и подарки — чистый значок без мелочей
+  const keep = new Set([ground, tree, hero, ...stack.map(([g]) => g)]);
+  let isolated = false;
+  function isolate() {
+    isolated = true;
+    for (const o of world.children) if (!keep.has(o)) o.visible = false;
+    for (const c of clouds) c.visible = false;
+  }
+
   return {
+    isolate,
     // Съёмка: шаг времени и мгновенный переход камеры в кадр
     step: frame,
     snap() { cam.pos.copy(goal.pos); cam.look.copy(goal.look); sheet = sheetTarget; },

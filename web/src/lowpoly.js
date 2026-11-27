@@ -538,7 +538,7 @@ export function bigTree(rand) {
   });
   // Огоньки по спирали: от низа к макушке, радиус сужается вместе с ёлкой
   const lights = [];
-  const bulbGeo = new THREE.IcosahedronGeometry(0.055, 0);
+  const bulbGeo = new THREE.IcosahedronGeometry(0.042, 1);
   const warm = ['#fff1c4', '#ffc24a', '#ff6f7a', '#8fd0ff', '#ffe38a'];
   const n = 70, base = tree.userData.tiers[0], topY = tree.userData.top;
   for (let i = 0; i < n; i++) {
