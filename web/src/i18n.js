@@ -52,6 +52,7 @@ const ru = {
   err: { wish_short: 'Напиши хотя бы пару предложений', no_formats: 'Выбери хотя бы один формат', no_skills: 'Отметь, что умеешь', no_username: 'Нужен ник в Telegram', closed: 'Сбор писем закрыт', few: 'Нужно хотя бы трое', empty_gift: 'Подарок пустой', link: 'Это не ссылка', taken: 'Его уже забрали', slow_down: 'Слишком быстро, передохни', auth: 'Открой из Telegram', server: 'Что-то сломалось, попробуй ещё', no_circle: 'Компания не найдена', draw_at: 'Проверь дату', gift_by: 'Срок позже жеребьёвки', name: 'Придумай название' },
   dateFmt: 'ru-RU', ok: 'Хорошо', home: 'На главную',
 
+  untilNY: 'до Нового года', happyNY: 'С Новым годом!',
   // Тур первого входа
   t1: 'Добро пожаловать на остров', t1s: 'Здесь Тайный Санта, где подарки делают своими руками: видео с друзьями, песни, квесты. Давай покажу, что тут где.',
   t2: 'Почтовый ящик', t2s: 'Здесь пишут письмо Санте. Расскажи о себе — что любишь, что слушаешь, каким был год. Твой Санта увидит только это.',
@@ -139,6 +140,7 @@ const en = {
   dateFmt: 'en-GB', ok: 'OK', home: 'Home',
 
   pCity: 'City', pWork: 'Does', pLikes: 'Hobbies', pMusic: 'Listens to', pWatch: 'Watches and reads', pJoys: 'Little joys', pYear: 'Their year', pDream: 'Dreams of', pFriends: 'Close people', pLinks: 'Find them at',
+  untilNY: 'until New Year', happyNY: 'Happy New Year!',
   t1: 'Welcome to the island', t1s: 'This is a Secret Santa where gifts are handmade: videos with friends, songs, quests. Let me show you around.',
   t2: 'The mailbox', t2s: 'This is where you write to Santa. Tell about yourself — what you love, listen to, how your year went. Your Santa sees only this.',
   t3: 'The big tree', t3s: (d) => `This is the open game. ${d ? `On ${d} is the draw` : 'On draw day'}: you get a giftee and their profile.`,

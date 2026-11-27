@@ -276,3 +276,36 @@ body.touring #app { opacity: 0; pointer-events: none; transition: opacity 0.4s; 
 #coach .dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--line); transition: all 0.3s var(--spring); }
 #coach .dots i.done { background: rgba(229, 72, 77, 0.45); }
 #coach .dots i.on { width: 22px; border-radius: 4px; background: var(--red); }
+
+/* ───── Отсчёт до Нового года на небе ───── */
+.timer { position: fixed; left: 0; right: 0; bottom: calc(18px + env(safe-area-inset-bottom)); margin: 0 auto; width: max-content; padding: 6px 16px; border: 0; background: none;
+  display: flex; flex-direction: column; align-items: center; color: #fff3e4; cursor: pointer; animation: up 0.9s 0.3s var(--out) both; }
+.timer:disabled { cursor: default; opacity: 1; }
+.timer .count { margin: 0; gap: 16px; }
+.timer .count b { font-size: 46px; color: #fff3e4; text-shadow: 0 0 22px rgba(255, 190, 120, 0.55); }
+.timer .count span { color: rgba(255, 236, 214, 0.7); }
+.timer > span { margin-top: 6px; font: 800 11px/1 var(--sans); letter-spacing: 0.24em; text-transform: uppercase; color: rgba(255, 236, 214, 0.7); }
+.timer .ny { font: italic 600 40px/1 var(--serif); text-shadow: 0 0 22px rgba(255, 190, 120, 0.55); }
+.timer em { margin-top: 10px; font: 800 14px var(--sans); font-style: normal; color: #ffb27a; animation: twinkle 1.4s ease-in-out infinite alternate; }
+.timer:active { transform: scale(0.97); }
+
+/* ───── Карамельные цифры ───── */
+.candy-clock { display: flex; gap: 12px; align-items: flex-start; }
+.candy-clock .grp { display: flex; flex-direction: column; align-items: center; }
+.candy-clock .digits { display: flex; gap: 1px; }
+.candy-clock small { margin-top: 2px; font: 800 10px/1 var(--sans); letter-spacing: 0.16em; text-transform: uppercase; color: rgba(255, 236, 214, 0.7); }
+.slot { position: relative; width: 30px; height: 46px; }
+.slot .dg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 0 8px rgba(255, 170, 120, 0.45)); }
+.dg path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.dg .sh { stroke: #7d1f2b; stroke-width: 15; transform: translate(1.5px, 3px); }
+.dg .cn { stroke: url(#candy-stripe); stroke-width: 13; }
+.dg .hl { stroke: rgba(255, 255, 255, 0.6); stroke-width: 2.6; transform: translate(-2.2px, -2.4px); }
+.dg.enter { animation: dgIn 0.62s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+.dg.leave { animation: dgOut 0.45s cubic-bezier(0.55, 0, 0.8, 0.4) both; }
+@keyframes dgIn { from { transform: translateY(-75%) rotate(-16deg) scale(0.55); opacity: 0; } 60% { opacity: 1; } }
+@keyframes dgOut { to { transform: translateY(65%) rotate(14deg) scale(0.7); opacity: 0; filter: blur(2px); } }
+/* Снежная вспышка при смене цифры */
+.slot::after { content: ''; position: absolute; left: 50%; top: 45%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; opacity: 0; pointer-events: none;
+  box-shadow: 0 -18px 0 #fff, 15px -9px 0 #fff, 15px 9px 0 #ffe9c9, 0 18px 0 #fff, -15px 9px 0 #ffe9c9, -15px -9px 0 #fff; }
+.slot.puff::after { animation: puff 0.7s ease-out; }
+@keyframes puff { 0% { opacity: 0.95; transform: scale(0.3); } 100% { opacity: 0; transform: scale(1.5); } }

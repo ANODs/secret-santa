@@ -5,6 +5,7 @@ import { createScene } from './scene.js';
 import { STR } from './i18n.js';
 import { FORMATS, FORMAT_IDS, icon } from './formats.js';
 import { sfx, sound } from './sound.js';
+import { renderClock } from './candyclock.js';
 
 const tg = window.Telegram?.WebApp;
 const params = new URLSearchParams(location.search);
@@ -102,6 +103,12 @@ const fail = (e) => { haptic('error'); toast(T.err[e.code] || T.err.server); };
 const countdown = (to) => `<div class="count" data-to="${to}"></div>`;
 const pill = (to) => `<span class="pill" data-pill="${to}"></span>`;
 function tick() {
+  // Карамельные часы: дни, часы, минуты, секунды
+  for (const el of document.querySelectorAll('[data-candy]')) {
+    const s = Math.max(0, Math.floor((+el.dataset.candy - Date.now()) / 1000));
+    const two = (v) => String(v).padStart(2, '0');
+    renderClock(el, [[two(Math.floor(s / 86400)), T.d], [two(Math.floor(s / 3600) % 24), T.h], [two(Math.floor(s / 60) % 60), T.m], [two(s % 60), T.s]]);
+  }
   const parts = (to) => {
     const s = Math.max(0, Math.floor((to - Date.now()) / 1000));
     const d = Math.floor(s / 86400), h = Math.floor(s / 3600) % 24, m = Math.floor(s / 60) % 60;
@@ -168,24 +175,13 @@ SCREENS.home = async () => {
   const w = me.world;
   scene.garland(Array.from({ length: Math.min(24, Math.max(5, w.count)) }, (_, i) => hue(i * 7 + 3)));
 
-  // Главное действие зависит от того, где человек сейчас: подарок ждёт → Санта → письмо
+  // Внизу — только отсчёт до Нового года прямо на небе. Касание ведёт к главному сейчас: подарок → подопечный → письмо
   const gift = me.ward.find((p) => p.status === 'delivered');
   const santa = me.santa.find((p) => p.status === 'active') || me.santa[0];
-  const ward = me.ward[0];
-  let status, cta;
-  if (gift) {
-    status = `<div class="grow"><b>${T.giftWaits}</b><span>${esc(gift.circle === 'world' ? T.world : gift.circle_name)}</span></div>`;
-    cta = `<button class="btn red" data-pair="${gift.id}">${T.unwrap}</button>`;
-  } else if (santa) {
-    status = `${dot(santa.code)}<div class="grow"><span>${T.youAreSanta}</span><b>${esc(santa.name)}</b></div>${ward ? lights(ward) : ''}`;
-    cta = `<button class="btn red" data-pair="${santa.id}">${T.open}</button>`;
-  } else if (w.status === 'open') {
-    status = `<div class="grow"><b>${w.card ? T.inWorld : T.tagline}</b><span>${T.letters(w.count)}</span></div><div class="center">${pill(w.draw_at)}<br><span style="font-size:11px">${T.untilDraw}</span></div>`;
-    cta = `<button class="btn ${w.card ? 'soft' : 'red'}" data-letter="world">${w.card ? T.myLetter : T.write}</button>`;
-  } else {
-    status = `<div class="grow"><b>${T.closed}</b><span>${T.circlesSub}</span></div>`;
-    cta = `<button class="btn red" data-go="new">${T.newCircle}</button>`;
-  }
+  const target = gift ? ['pair', gift.id] : santa ? ['pair', santa.id] : w.status === 'open' && !w.card ? ['letter', 'world'] : null;
+  const now = new Date();
+  const holidays = now.getMonth() === 0 && now.getDate() <= 7;
+  const newYear = new Date(now.getFullYear() + 1, 0, 1).getTime();
   // Меню — сам остров: таблички над предметами, касание открывает раздел
   scene.hotspots([
     { id: 'world', label: T.navWorld },
@@ -197,10 +193,11 @@ SCREENS.home = async () => {
   ]);
 
   app.innerHTML = `
-    <div class="dock"><div class="status">${status}</div>${cta}</div>`;
-  on('[data-pair]', (e, el) => go('pair', +el.dataset.pair));
-  on('[data-letter]', (e, el) => go('letter', el.dataset.letter));
-  on('[data-go]', (e, el) => go(el.dataset.go));
+    <button class="timer" ${target ? '' : 'disabled'}>
+      ${holidays ? `<b class="ny">${T.happyNY}</b>` : `<div class="candy-clock" data-candy="${newYear}"></div><span>${T.untilNY}</span>`}
+      ${gift ? `<em>${T.unwrap}</em>` : ''}
+    </button>`;
+  on('.timer', () => target && go(...target));
 };
 
 SCREENS.how = async () => {
