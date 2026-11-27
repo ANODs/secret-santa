@@ -306,11 +306,16 @@ export function createScene(canvas, opts = {}) {
     }
   });
 
+  // Верхняя граница для табличек в координатах экрана (-1…1): под кнопкой звука и шапкой Telegram
+  let topLimit = 0.85;
   const resize = () => {
+    const safe = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tg-content-safe-area-inset-top')) || 0;
+    topLimit = 1 - (2 * ((opts.labelTop ?? 70) + safe)) / H();
     renderer.setSize(W(), H(), false);
     camera.aspect = W() / H();
     // На узком экране общий план отодвигаем, чтобы остров влезал по ширине
-    camera.zoom = Math.min(1, camera.aspect / 0.95);
+    // Общий план держит одинаковый размер острова и на узких, и на коротких экранах (Telegram отъедает высоту шапкой)
+    camera.zoom = Math.min(1, camera.aspect / 0.95, 0.5);
     camera.updateProjectionMatrix();
   };
   addEventListener('resize', resize);
@@ -475,6 +480,12 @@ export function createScene(canvas, opts = {}) {
       const v = p.userData.vis;
       p.scale.setScalar(Math.max(0.001, v * 1.8 * (1 + hopK * 0.15)));
       p.visible = v > 0.02;
+      // Табличка не уходит за верх экрана: опускаем, пока её верхний край ниже кнопки звука
+      for (let n = 0; n < 40; n++) {
+        v3b.copy(p.position).addScaledVector(camera.up, 0.42 * 0.9 * v).project(camera);
+        if (v3b.y <= topLimit) break;
+        p.position.y -= 0.1;
+      }
     }
     // Разводим налезающие пластины: дальняя поднимается над ближней (сравниваем на экране)
     const ppu = (pos) => innerHeight / (2 * Math.tan((camera.fov * Math.PI) / 360) * camera.position.distanceTo(pos)) * camera.zoom;

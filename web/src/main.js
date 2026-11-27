@@ -182,6 +182,9 @@ SCREENS.home = async () => {
   const now = new Date();
   const holidays = now.getMonth() === 0 && now.getDate() <= 7;
   const newYear = new Date(now.getFullYear() + 1, 0, 1).getTime();
+  // Пока идёт сбор писем — отсчёт до ближайшей жеребьёвки (общей игры или своей компании), потом — до Нового года
+  const draws = [w, ...me.circles].filter((c) => c.status === 'open' && (c.world || c.card) && c.draw_at > Date.now()).map((c) => c.draw_at);
+  const drawAt = draws.length ? Math.min(...draws) : 0;
   // Меню — сам остров: таблички над предметами, касание открывает раздел
   scene.hotspots([
     { id: 'world', label: T.navWorld },
@@ -194,7 +197,7 @@ SCREENS.home = async () => {
 
   app.innerHTML = `
     <button class="timer" ${target ? '' : 'disabled'}>
-      ${holidays ? `<b class="ny">${T.happyNY}</b>` : `<div class="candy-clock" data-candy="${newYear}"></div><span>${T.untilNY}</span>`}
+      ${holidays && !drawAt ? `<b class="ny">${T.happyNY}</b>` : `<div class="candy-clock" data-candy="${drawAt || newYear}"></div><span>${drawAt ? T.untilDraw : T.untilNY}</span>`}
       ${gift ? `<em>${T.unwrap}</em>` : ''}
     </button>`;
   on('.timer', () => target && go(...target));
@@ -318,16 +321,34 @@ SCREENS.sent = async (circle) => {
     `<div class="btns" style="margin:0">${circle.world ? '' : `<button class="btn soft" id="inv">${T.invite}</button>`}<button class="btn" id="ok">${T.ok}</button></div>`);
   setTimeout(() => haptic('success'), 600);
   on('#ok', () => (circle.world ? home() : go('circle', circle.id, { replace: true })));
-  on('#inv', () => shareCircle(circle));
+  on('#inv', () => go('invite', circle.id));
 };
 
 // ───── Круги ─────
-function shareCircle(c) {
-  const link = c.link || `https://t.me/${me?.bot}?startapp=c_${c.id}`;
-  const text = lang === 'ru' ? `Тайный Санта «${c.name}»: подарки делаем своими руками` : `Secret Santa “${c.name}”: handmade gifts only`;
+// Приглашение в компанию: тёплый текст от первого лица, как пишут другу
+const inviteLink = (c) => c.link || `https://t.me/${me?.bot}?startapp=c_${c.id}`;
+const inviteText = (c) => T.inviteText(c.name, date(c.draw_at));
+function shareCircle(c, text = inviteText(c)) {
+  const link = inviteLink(c);
   if (inTelegram) tg.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text)}`);
-  else navigator.clipboard?.writeText(link).then(() => toast(T.copied));
+  else navigator.clipboard?.writeText(`${text}\n${link}`).then(() => toast(T.copied));
 }
+
+// Сразу после создания компании: готовое приглашение, которое можно поправить и отправить друзьям
+SCREENS.invite = async (id) => {
+  scene.shot('circle', true);
+  loading();
+  me ||= await api('GET', 'me');
+  const c = await api('GET', `circle/${id}`);
+  sheet('circle', `<p class="eyebrow" style="text-align:left">${esc(c.name)}</p><h1>${T.inviteTitle}</h1><p class="sub">${T.inviteSub}</p>
+    <label class="field" style="margin-top:16px"><textarea id="msg" maxlength="700">${esc(inviteText(c))}</textarea></label>
+    <p class="sub" style="font-size:13px;margin-top:8px">${T.inviteLinkNote}</p>
+    <div class="btns"><button class="btn soft" id="copy">${T.inviteCopy}</button><button class="btn red" id="share">${T.inviteSend}</button></div>
+    <div class="center" style="margin-top:6px"><button class="link" id="skip">${T.inviteNext}</button></div>`, '', true);
+  on('#share', () => { shareCircle(c, $('#msg').value.trim() || inviteText(c)); haptic('success'); });
+  on('#copy', () => navigator.clipboard?.writeText(`${$('#msg').value.trim()}\n${inviteLink(c)}`).then(() => { toast(T.copied); haptic('success'); }, () => toast(inviteLink(c))));
+  on('#skip', () => go('letter', c.id, { replace: true }));
+};
 
 SCREENS.circles = async () => {
   me ||= await api('GET', 'me');
@@ -356,7 +377,7 @@ SCREENS.circle = async (id) => {
   `, c.status === 'open' ? `<div class="btns" style="margin:0">${c.world ? '' : `<button class="btn soft" id="inv">${T.invite}</button>`}<button class="btn ${c.card ? 'soft' : 'red'}" id="letter">${c.card ? T.myLetter : T.write}</button></div>` : '');
   on('[data-pair]', (e, el) => go('pair', +el.dataset.pair));
   on('#letter', () => go('letter', c.id));
-  on('#inv', () => shareCircle(c));
+  on('#inv', () => go('invite', c.id));
   on('#draw', async () => {
     if (!(await confirmBox(T.drawConfirm))) return;
     try { await api('POST', `circle/${c.id}/draw`); haptic('success'); me = null; show(); } catch (e) { fail(e); }
@@ -381,7 +402,7 @@ SCREENS.new = async () => {
       const { id } = await api('POST', 'circle', { name: $('#name').value, draw_at: new Date($('#draw').value).getTime(), gift_by: new Date($('#gift').value).getTime() });
       haptic('success');
       me = null;
-      go('letter', id, { replace: true });
+      go('invite', id, { replace: true });
     } catch (err) { el.disabled = false; fail(err); }
   });
 };
