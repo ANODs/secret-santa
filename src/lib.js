@@ -4,7 +4,8 @@ const enc = new TextEncoder();
 // ───── Форматы подарков ─────
 // Одни и те же id описывают и то, что человек хочет получить, и то, что Санта умеет делать.
 // По пересечению жеребьёвка подбирает пары, а приложение показывает Санте подходящие инструкции.
-export const FORMATS = ['video', 'song', 'quest', 'letter', 'poem', 'art', 'comic', 'playlist', 'tale', 'game', 'zine', 'animation', 'map', 'surprise'];
+export const FORMATS = ['video', 'song', 'quest', 'letter', 'poem', 'art', 'comic', 'playlist', 'tale', 'game', 'zine', 'animation', 'map', 'surprise',
+  'stickers', 'podcast', 'film', 'advent', 'future', 'wallpaper', 'pixel', 'puzzle', 'lesson', 'bot', 'collage', 'forecast', 'dance', 'selection'];
 
 // ───── Кодовые имена ─────
 // В переписке до вскрытия подарка подопечный для Санты — «Мятный Пряник», а не имя из Telegram.

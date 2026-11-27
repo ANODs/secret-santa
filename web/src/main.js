@@ -3,7 +3,7 @@
 import './style.css';
 import { createScene } from './scene.js';
 import { STR } from './i18n.js';
-import { FORMATS, FORMAT_IDS, icon } from './formats.js';
+import { FORMATS, FORMAT_IDS, GROUPS, icon } from './formats.js';
 import { sfx, sound } from './sound.js';
 import { renderClock } from './candyclock.js';
 
@@ -586,7 +586,8 @@ SCREENS.elves = async () => {
 };
 
 SCREENS.ideas = async () => {
-  sheet('ideas', `<h1>${T.ideas}</h1><div class="ideas" style="margin-top:16px">${FORMAT_IDS.map((id) => `<div class="idea" data-idea="${id}">${icon(id, 22)}<b>${esc(F[id].name)}</b><span>${esc(F[id].time)}</span></div>`).join('')}</div>`, '', true);
+  const card = (id) => `<div class="idea" data-idea="${id}">${icon(id, 22)}<b>${esc(F[id].name)}</b><span>${esc(F[id].time)}</span></div>`;
+  sheet('ideas', `<h1>${T.ideas}</h1>${GROUPS[lang].map(([title, ids]) => `<p class="label">${title}</p><div class="ideas">${ids.map(card).join('')}</div>`).join('')}`, '', true);
   on('[data-idea]', (e, el) => go('idea', el.dataset.idea));
 };
 

@@ -578,3 +578,76 @@ export function bigTree(rand) {
   g.userData = { lights, star, starGlow, sparkles, top: topY };
   return g;
 }
+
+// Ледяная табличка над предметом острова: гранёная пластина со снежной шапкой и сосульками,
+// надпись вырезана в лёд — тёмная тень сверху и светлый блик снизу дают углубление.
+// Возвращает группу; ширина зависит от текста. badge — число в красном кружке на краю
+export function icePlaque(text, badge, rand = seeded(7)) {
+  const H = 0.42, S = 512 / 0.95; // высота пластины и плотность текстуры (пикселей на единицу)
+  const font = '800 64px Nunito, system-ui, sans-serif';
+  const probe = document.createElement('canvas').getContext('2d');
+  probe.font = font;
+  const textW = probe.measureText(text).width / S;
+  const W = textW + 0.36 + (badge ? 0.3 : 0);
+  const g = new THREE.Group();
+
+  // Пластина: скруглённый брусок с фасками, чуть неровный — как отколотый лёд
+  const ice = new THREE.MeshPhysicalMaterial({
+    color: '#b9dcff', emissive: '#5d9be0', emissiveIntensity: 0.32, roughness: 0.12, metalness: 0,
+    clearcoat: 1, clearcoatRoughness: 0.05, flatShading: true,
+  });
+  const slab = new THREE.Mesh(jitter(new RoundedBoxGeometry(W, H, 0.12, 1, 0.07), 0.012, rand), ice);
+  g.add(slab);
+  // Снежная шапка по верху
+  const cap = new THREE.Mesh(jitter(new RoundedBoxGeometry(W * 0.94, 0.07, 0.15, 1, 0.03), 0.02, rand), mat(C.snow, { roughness: 0.6 }));
+  cap.position.y = H / 2 + 0.01;
+  g.add(cap);
+  for (let i = 0; i < 4; i++) {
+    const lump = new THREE.Mesh(new THREE.IcosahedronGeometry(0.045 + rand() * 0.03, 0), cap.material);
+    lump.position.set((rand() - 0.5) * W * 0.85, H / 2 + 0.035, (rand() - 0.5) * 0.06);
+    lump.scale.y = 0.6;
+    g.add(lump);
+  }
+  // Сосульки снизу
+  for (let i = 0; i < 3; i++) {
+    const len = 0.08 + rand() * 0.1;
+    const icicle = new THREE.Mesh(new THREE.ConeGeometry(0.025, len, 5), ice);
+    icicle.rotation.x = Math.PI;
+    icicle.position.set((rand() - 0.5) * W * 0.7, -H / 2 - len / 2 + 0.01, 0.01);
+    g.add(icicle);
+  }
+
+  // Надпись, вырезанная в лёд
+  const cw = Math.ceil(W * S), ch = Math.ceil(H * S);
+  const c = document.createElement('canvas');
+  c.width = cw; c.height = ch;
+  const x = c.getContext('2d');
+  x.font = font;
+  x.textBaseline = 'middle';
+  const tx = 0.18 * S, ty = ch / 2 + 4;
+  // Светлый блик по нижнему краю выреза, тёмная тень по верхнему, внутри — глубокий синий лёд
+  x.fillStyle = 'rgba(255,255,255,0.95)';
+  x.fillText(text, tx + 2.5, ty + 3.5);
+  x.fillStyle = 'rgba(8,30,70,0.8)';
+  x.fillText(text, tx - 2, ty - 2.5);
+  x.fillStyle = '#1f5596';
+  x.fillText(text, tx, ty);
+  if (badge) {
+    const bx = cw - 0.2 * S, r = 0.12 * S;
+    x.fillStyle = '#e5484d';
+    x.beginPath(); x.arc(bx, ch / 2, r, 0, 7); x.fill();
+    x.fillStyle = '#fff';
+    x.font = '900 52px Nunito, system-ui, sans-serif';
+    x.textAlign = 'center';
+    x.fillText(String(badge), bx, ch / 2 + 3);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+  face.position.z = 0.078; // с запасом: грани пластины чуть неровные и могут выступать вперёд
+  g.add(face);
+  g.traverse((m) => { if (m.isMesh) m.castShadow = false; });
+  g.userData.width = W;
+  return g;
+}

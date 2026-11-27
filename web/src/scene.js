@@ -3,7 +3,7 @@
 // Каждый экран мини-аппа — свой кадр: камера плавно переезжает к нужному предмету, остров доворачивается к зрителю.
 // Строители предметов — в lowpoly.js.
 import * as THREE from 'three';
-import { C, bigTree, cane, cloud, cookieStone, giftBox, gloss, glowSprite, island, lantern, lollipop, mailbox, mat, pine, rock, seeded, snowman } from './lowpoly.js';
+import { C, bigTree, cane, cloud, cookieStone, giftBox, gloss, glowSprite, icePlaque, island, lantern, lollipop, mailbox, mat, pine, rock, seeded, snowman } from './lowpoly.js';
 
 const clay = mat, candy = gloss;
 
@@ -254,24 +254,27 @@ export function createScene(canvas, opts = {}) {
     how: { obj: snowy, y: 2 },
     elves: { obj: trees[3], y: 2.7 },
   };
-  const layer = document.createElement('div');
-  layer.id = 'labels';
-  document.body.appendChild(layer);
+  // Таблички — 3D-льдинки в сцене; висят над предметами и всегда смотрят на зрителя
+  const plaques = new THREE.Group();
+  scene.add(plaques);
   let onPick = () => {};
   const v3 = new THREE.Vector3(), v3b = new THREE.Vector3(), ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
-  function setHotspots(list) {
-    layer.textContent = '';
-    for (const sp of Object.values(spots)) { sp.el = null; sp.w = 0; }
-    for (const { id, label, badge } of list) {
+  async function setHotspots(list) {
+    // Надписи рисуются шрифтом приложения — ждём, пока он загрузится
+    try { await document.fonts.load('800 64px Nunito'); } catch {}
+    plaques.clear();
+    for (const sp of Object.values(spots)) sp.el = null;
+    list.forEach(({ id, label, badge }, i) => {
       const sp = spots[id];
-      if (!sp) continue;
-      const el = document.createElement('button');
-      el.className = 'spot';
-      el.innerHTML = `<span>${label}${badge ? `<i>${badge}</i>` : ''}</span>`;
-      el.onclick = (e) => { e.stopPropagation(); trigger(id); };
-      layer.appendChild(el);
-      sp.el = el;
-    }
+      if (!sp) return;
+      const p = icePlaque(label, badge, seeded(11 + i));
+      p.userData.spot = id;
+      p.userData.phase = i * 1.3;
+      p.userData.vis = 0;
+      p.scale.setScalar(0.001);
+      plaques.add(p);
+      sp.el = p;
+    });
   }
   function trigger(id) {
     spots[id].hop = performance.now();
@@ -292,6 +295,9 @@ export function createScene(canvas, opts = {}) {
     if (!d || d.moved || shotName !== 'home') return;
     ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
     ray.setFromCamera(ndc, camera);
+    // Сначала таблички — они главная мишень; потом сами предметы
+    const plaqueHit = ray.intersectObjects(plaques.children.filter((p) => p.userData.vis > 0.5), true)[0];
+    if (plaqueHit) for (let o = plaqueHit.object; o; o = o.parent) if (o.userData.spot) return trigger(o.userData.spot);
     const live = Object.entries(spots).filter(([, sp]) => sp.el);
     const hit = ray.intersectObjects(live.flatMap(([, sp]) => [sp.obj, sp.mid].filter(Boolean)), true)[0];
     if (!hit) return;
@@ -452,43 +458,43 @@ export function createScene(canvas, opts = {}) {
       hero.userData.lid.rotation.z = Math.sin(Math.min(1, Math.max(0, k - 0.2) / 0.6) * Math.PI) * 0.25;
     }
 
-    renderer.render(scene, camera);
-
-    // Таблички следуют за предметами; на дальней стороне острова и вне общего плана гаснут
+    // Таблички-льдинки: над предметом, лицом к камере, мягко покачиваются; на дальней стороне острова
+    // и вне общего плана сжимаются и пропадают; при касании подпрыгивают вместе с предметом
     const home = shotName === 'home' && !fly && !touring;
-    layer.classList.toggle('on', home);
-    // Сначала считаем, где должна стоять каждая табличка, потом разводим налезающие: дальняя уходит выше
-    const placed = [];
     for (const sp of Object.values(spots)) {
-      if (!sp.el) continue;
+      const p = sp.el;
+      if (!p) continue;
       sp.obj.getWorldPosition(v3);
       if (sp.mid) v3.lerp(sp.mid.getWorldPosition(v3b), 0.5);
-      v3.y += sp.y;
-      const depth = v3.z;
-      v3.project(camera);
-      const vis = home ? Math.max(0, Math.min(1, (depth + 1.4) / 1.6)) : 0;
-      const x = Math.max(72, Math.min(innerWidth - 72, ((v3.x + 1) / 2) * innerWidth));
-      placed.push({ sp, x, y: ((1 - v3.y) / 2) * innerHeight, depth, vis, w: sp.w || (sp.w = sp.el.firstChild.offsetWidth) || 110 });
+      const target = home ? Math.max(0, Math.min(1, (v3.z + 1.2) / 1.4)) : 0;
+      p.userData.vis += (target - p.userData.vis) * Math.min(1, dt * 6);
+      const hopK = sp.hop ? Math.sin(Math.min(1, (performance.now() - sp.hop) / 450) * Math.PI) : 0;
+      p.position.set(v3.x, v3.y + sp.y + Math.sin(t * 1.4 + p.userData.phase) * 0.06 + hopK * 0.35, v3.z);
+      p.quaternion.copy(camera.quaternion);
+      p.rotateZ(Math.sin(t * 0.9 + p.userData.phase) * 0.03);
+      const v = p.userData.vis;
+      p.scale.setScalar(Math.max(0.001, v * 1.8 * (1 + hopK * 0.15)));
+      p.visible = v > 0.02;
     }
-    placed.sort((a, b) => b.depth - a.depth);
-    for (let i = 0; i < placed.length; i++) {
-      const p = placed[i];
-      if (p.vis < 0.2) continue;
-      for (let k = 0; k < i; k++) {
-        const q = placed[k];
-        if (q.vis < 0.2) continue;
-        if (Math.abs(p.x - q.x) < (p.w + q.w) / 2 + 6 && Math.abs(p.y - q.y) < 36) p.y = q.y - 38;
+    // Разводим налезающие пластины: дальняя поднимается над ближней (сравниваем на экране)
+    const ppu = (pos) => innerHeight / (2 * Math.tan((camera.fov * Math.PI) / 360) * camera.position.distanceTo(pos)) * camera.zoom;
+    const shown = Object.values(spots).map((sp) => sp.el).filter((p) => p && p.userData.vis > 0.3)
+      .map((p) => { const q = p.position.clone().project(camera); return { p, x: (q.x * innerWidth) / 2, y: (q.y * innerHeight) / 2, d: camera.position.distanceTo(p.position) }; })
+      .sort((a, b) => a.d - b.d);
+    for (let i = 1; i < shown.length; i++) {
+      const a = shown[i], k = ppu(a.p.position);
+      for (let j = 0; j < i; j++) {
+        const b = shown[j];
+        const w = ((a.p.userData.width + b.p.userData.width) / 2) * 1.8 * k, h = 0.42 * 1.8 * k * 1.15;
+        if (Math.abs(a.x - b.x) < w && Math.abs(a.y - b.y) < h) {
+          const lift = (h - (a.y - b.y)) / k;
+          a.p.position.y += lift;
+          a.y += lift * k;
+        }
       }
     }
-    // Таблички не заходят на заголовок сверху
-    const minY = opts.labelTop ?? 64;
-    for (const p of placed) {
-      p.y = Math.max(minY, p.y);
-      p.sp.el.style.transform = `translate(${p.x}px, ${p.y}px)`;
-      p.sp.el.style.opacity = p.vis;
-      p.sp.el.style.zIndex = Math.round(p.depth * 10 + 100);
-      p.sp.el.style.pointerEvents = p.vis > 0.5 ? 'auto' : 'none';
-    }
+
+    renderer.render(scene, camera);
   }
 
   // Первый кадр — облёт: камера заходит издалека и сверху
