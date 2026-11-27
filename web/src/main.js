@@ -4,6 +4,7 @@ import './style.css';
 import { createScene } from './scene.js';
 import { STR } from './i18n.js';
 import { FORMATS, FORMAT_IDS, icon } from './formats.js';
+import { sfx, sound } from './sound.js';
 
 const tg = window.Telegram?.WebApp;
 const params = new URLSearchParams(location.search);
@@ -22,6 +23,25 @@ if (splash) {
 }
 
 const app = document.getElementById('app');
+
+// Каждое касание кнопки, чипа, таблички или карточки звучит нотой шкатулки
+addEventListener('click', (e) => {
+  if (e.target.closest('button, .chip, .idea, .row, .check') && !e.target.closest('.spot')) sfx('tap');
+}, true);
+
+// Кнопка звука в правом верхнем углу — видна на всех экранах, выбор запоминается
+const soundBtn = document.createElement('button');
+soundBtn.id = 'sound';
+soundBtn.setAttribute('aria-label', 'sound');
+const soundIcon = () => {
+  soundBtn.innerHTML = sound.on
+    ? '<svg class="ic" width="20" height="20" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>'
+    : '<svg class="ic" width="20" height="20" viewBox="0 0 24 24"><path d="M9 18V5l11-2v6"/><circle cx="6" cy="18" r="3"/><path d="M15 15l6 6M21 15l-6 6"/></svg>';
+  soundBtn.classList.toggle('off', !sound.on);
+};
+soundBtn.onclick = (e) => { e.stopPropagation(); sound.toggle(); soundIcon(); };
+soundIcon();
+document.body.appendChild(soundBtn);
 const scene = (() => {
   // Если 3D не поднялось (старый телефон, нет WebGL), приложение всё равно работает — просто без острова
   try { return createScene(document.getElementById('scene'), { mood: 'evening' }); } catch (e) { console.warn(e); return { shot() {}, garland() {}, hotspots() {}, onPick() {}, resetGift() {}, unwrap: () => Promise.resolve() }; }
@@ -40,7 +60,10 @@ if (tg) {
 
 // ───── Мелочи ─────
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// Вибро и звук идут вместе: у важных событий свой звук, обычные касания звучат шкатулкой (см. ниже)
+const SOUND_OF = { medium: 'pick', heavy: 'unwrap', success: 'success', error: 'error' };
 const haptic = (kind = 'light') => {
+  if (SOUND_OF[kind]) sfx(SOUND_OF[kind]);
   try { ['success', 'error', 'warning'].includes(kind) ? tg.HapticFeedback.notificationOccurred(kind) : tg.HapticFeedback.impactOccurred(kind); } catch {}
 };
 const hue = (n) => (n * 47) % 360;
@@ -93,11 +116,12 @@ setInterval(tick, 1000);
 const history = [];
 let current = null, me = null, poller = null;
 function go(name, arg, opts = {}) {
-  if (current && !opts.replace) history.push(current);
+  if (current && !opts.replace) { history.push(current); sfx('open'); }
   current = { name, arg };
   show();
 }
 function back() {
+  sfx('back');
   current = history.pop() || { name: 'home' };
   show();
 }
@@ -278,6 +302,7 @@ SCREENS.letter = async (circleId) => {
       try {
         await api('POST', `circle/${circleId}/card`, { card });
         haptic('success');
+        sfx('send');
         go('sent', circle, { replace: true });
       } catch (e) {
         next.disabled = false;
