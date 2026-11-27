@@ -532,7 +532,9 @@ export function createScene(canvas) {
       const depth = v3.z;
       v3.project(camera);
       const vis = home ? Math.max(0, Math.min(1, (depth + 1.4) / 1.6)) : 0;
-      sp.el.style.transform = `translate(${((v3.x + 1) / 2) * innerWidth}px, ${((1 - v3.y) / 2) * innerHeight}px)`;
+      // Табличка не выходит за край экрана: держим её центр в 72 px от краёв
+      const lx = Math.max(72, Math.min(innerWidth - 72, ((v3.x + 1) / 2) * innerWidth));
+      sp.el.style.transform = `translate(${lx}px, ${((1 - v3.y) / 2) * innerHeight}px)`;
       sp.el.style.opacity = vis;
       sp.el.style.zIndex = Math.round(depth * 10 + 100);
       sp.el.style.pointerEvents = vis > 0.5 ? 'auto' : 'none';
