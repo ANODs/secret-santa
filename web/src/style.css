@@ -37,6 +37,18 @@ button, input, textarea { font: inherit; color: inherit; }
 #app .hero, #app .through { pointer-events: none; }
 #app .hero * { pointer-events: auto; }
 
+/* ───── Таблички над предметами острова ───── */
+#labels { position: fixed; inset: 0; z-index: 3; pointer-events: none; }
+.spot { position: absolute; left: 0; top: 0; padding: 0; border: 0; background: none; cursor: pointer; transition: opacity 0.35s; will-change: transform; }
+.spot span { position: absolute; left: 0; bottom: 8px; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; white-space: nowrap; padding: 8px 14px; border-radius: 999px; background: var(--glass); backdrop-filter: blur(14px) saturate(1.5); -webkit-backdrop-filter: blur(14px) saturate(1.5); box-shadow: var(--shadow); font: 800 13px/1 var(--sans); color: var(--ink); animation: bob 3s ease-in-out infinite alternate; transition: transform 0.25s var(--spring); }
+.spot span::after { content: ''; position: absolute; left: 50%; bottom: -5px; width: 10px; height: 10px; margin-left: -5px; background: inherit; transform: rotate(45deg); border-radius: 2px; z-index: -1; }
+.spot:active span { transform: translateX(-50%) scale(0.92); }
+.spot i { font-style: normal; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--red); color: #fff; font-size: 11px; line-height: 18px; text-align: center; }
+.spot:nth-child(2) span { animation-delay: -0.8s; } .spot:nth-child(3) span { animation-delay: -1.6s; } .spot:nth-child(4) span { animation-delay: -2.2s; }
+@keyframes bob { from { margin-bottom: 0; } to { margin-bottom: 6px; } }
+#labels:not(.on) .spot { opacity: 0 !important; pointer-events: none !important; }
+.hint { margin: 12px 0 0; font-size: 13px; font-weight: 700; color: var(--muted); }
+
 /* ───── Титры поверх сцены ───── */
 .hero { position: fixed; left: 0; right: 0; top: calc(var(--top) + 18px); text-align: center; padding: 0 24px; animation: fade 1.4s var(--out) both; }
 .eyebrow { font: 700 12px/1 var(--sans); letter-spacing: 0.22em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px; }

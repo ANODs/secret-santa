@@ -268,10 +268,11 @@ export function createScene(canvas) {
 
   // Ящик развёрнут щелью к зрителю в кадре письма: поворот = π/2 − угол на острове
   const box = place(mailbox(), Math.PI * 0.12, 2.75, Math.PI * 0.38);
-  place(snowman(), Math.PI * 0.82, 2.7, Math.PI * 0.3);
+  const snowy = place(snowman(), Math.PI * 0.82, 2.7, Math.PI * 0.3);
+  const trees = [];
   // Перед подарками (углы около π/2) ничего не ставим: там проходит взгляд камеры в кадре распаковки
   [[0.95, 3.25], [2.35, 3.1], [2.95, 2.3], [3.6, 3.1], [4.4, 2.9], [5.2, 3.2], [5.85, 3]].forEach(([a, r], i) => {
-    place(i % 3 === 1 ? lollipop(0.9 + (i % 2) * 0.3, i % 2 ? C.red : C.mint, C.cream) : fir(0.8 + ((i * 37) % 5) / 10), a, r, i);
+    trees[i] = place(i % 3 === 1 ? lollipop(0.9 + (i % 2) * 0.3, i % 2 ? C.red : C.mint, C.cream) : fir(0.8 + ((i * 37) % 5) / 10), a, r, i);
   });
 
   // Гирлянда между двумя тростями за подарками
@@ -333,13 +334,14 @@ export function createScene(canvas) {
   // angle — угол предмета на острове (его доворачиваем к камере), y — высота цели, dist — отъезд, up — подъём камеры.
   // С панелью снизу кадр сдвигается вверх смещением проекции, чтобы предмет оставался над ней
   const SHOTS = {
-    home: { angle: null, y: 0.1, dist: 15, up: 6.5 },
+    home: { angle: null, y: 0.3, dist: 12.5, up: 5.6 },
     letter: { angle: box.userData.angle, r: box.userData.r, y: 1, dist: 6, up: 1.4 },
     sent: { angle: box.userData.angle, r: box.userData.r, y: 1, dist: 6.8, up: 1.8 },
     circle: { angle: garlandAngle, r: 2.2, y: 1.5, dist: 5.6, up: 1.2 },
     santa: { angle: Math.PI / 2, r: 0.2, y: 0.9, dist: 5.4, up: 2.4 },
     gift: { angle: Math.PI / 2, r: 0.2, y: 0.8, dist: 6.2, up: 2 },
-    ideas: { angle: Math.PI * 0.82, r: 2.7, y: 0.9, dist: 4.6, up: 1.4 },
+    ideas: { angle: Math.PI / 2, r: 0.2, y: 0.9, dist: 5, up: 1.8 },
+    how: { angle: Math.PI * 0.82, r: 2.7, y: 0.9, dist: 4.6, up: 1.4 },
     elves: { angle: 2.4, r: 3, y: 0.9, dist: 6, up: 2.4 },
   };
   let shot = SHOTS.home, shotName = 'home', sheet = 0, sheetTarget = 0;
@@ -359,6 +361,62 @@ export function createScene(canvas) {
     goal.look.set(0, shot.y, shot.r);
     goal.pos.set(0, shot.y + shot.up, shot.r + shot.dist);
   }
+
+  // ───── Остров как меню ─────
+  // Предметы — пункты меню: над каждым висит табличка, касание оживляет предмет и открывает его раздел.
+  // Остров можно крутить пальцем; таблички предметов на дальней стороне гаснут
+  const spots = {
+    ideas: { obj: hero, y: 2.1 },
+    letter: { obj: box, y: 1.85 },
+    circles: { obj: canes[0], mid: canes[1], y: 2.5 },
+    how: { obj: snowy, y: 2 },
+    elves: { obj: trees[3], y: 2.7 },
+  };
+  const layer = document.createElement('div');
+  layer.id = 'labels';
+  document.body.appendChild(layer);
+  let onPick = () => {};
+  const v3 = new THREE.Vector3(), v3b = new THREE.Vector3(), ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+  function setHotspots(list) {
+    layer.textContent = '';
+    for (const sp of Object.values(spots)) sp.el = null;
+    for (const { id, label, badge } of list) {
+      const sp = spots[id];
+      if (!sp) continue;
+      const el = document.createElement('button');
+      el.className = 'spot';
+      el.innerHTML = `<span>${label}${badge ? `<i>${badge}</i>` : ''}</span>`;
+      el.onclick = (e) => { e.stopPropagation(); trigger(id); };
+      layer.appendChild(el);
+      sp.el = el;
+    }
+  }
+  function trigger(id) {
+    spots[id].hop = performance.now();
+    onPick(id);
+  }
+  // Касание без протаскивания — выбор предмета; протаскивание — поворот острова
+  let drag = null;
+  canvas.addEventListener('pointerdown', (e) => { if (shotName === 'home') drag = { x: e.clientX, spin, moved: false }; });
+  addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x;
+    if (Math.abs(dx) > 6) drag.moved = true;
+    if (drag.moved) spin = drag.spin + dx * 0.012;
+  });
+  addEventListener('pointerup', (e) => {
+    const d = drag;
+    drag = null;
+    if (!d || d.moved || shotName !== 'home') return;
+    ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+    const live = Object.entries(spots).filter(([, sp]) => sp.el);
+    const hit = ray.intersectObjects(live.flatMap(([, sp]) => [sp.obj, sp.mid].filter(Boolean)), true)[0];
+    if (!hit) return;
+    for (const [id, sp] of live) {
+      for (let o = hit.object; o; o = o.parent) if (o === sp.obj || o === sp.mid) return trigger(id);
+    }
+  });
 
   const resize = () => {
     renderer.setSize(innerWidth, innerHeight, false);
@@ -388,7 +446,7 @@ export function createScene(canvas) {
     const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
 
     // Общий план медленно вращается; в остальных кадрах остров стоит, повернув нужный предмет к нам
-    if (shot.angle == null) { spin += dt * 0.08; world.rotation.y += (spin - world.rotation.y) * 0.03; }
+    if (shot.angle == null) { if (!drag?.moved) spin += dt * 0.08; world.rotation.y += (spin - world.rotation.y) * (drag?.moved ? 0.25 : 0.03); }
     else { world.rotation.y += (goal.rot - world.rotation.y) * Math.min(1, dt * 2.2); spin = world.rotation.y; }
     floater.position.y = Math.sin(t * 0.6) * 0.08;
 
@@ -410,7 +468,7 @@ export function createScene(canvas) {
     }
     snowGeo.attributes.position.needsUpdate = true;
 
-    flagUp += ((shotName === 'sent' ? 1 : 0) - flagUp) * Math.min(1, dt * 3);
+    flagUp += ((shotName === 'sent' || spots.letter.hop ? 1 : 0) - flagUp) * Math.min(1, dt * 3);
     box.userData.flag.rotation.x = (1 - ease(flagUp)) * (Math.PI / 2);
 
     // Распаковка: подарок дрожит, крышка улетает, ленты опадают, вылетают конфеты
@@ -442,7 +500,43 @@ export function createScene(canvas) {
       });
       burst.instanceMatrix.needsUpdate = true;
     }
+    // Ожившие предметы: прыжок с приседанием; у подарков ещё подскакивает крышка
+    const now = performance.now();
+    for (const sp of Object.values(spots)) {
+      for (const o of [sp.obj, sp.mid]) {
+        if (!o) continue;
+        const k = sp.hop ? (now - sp.hop) / 1000 : 1;
+        const j = k < 0.12 ? 0 : Math.sin(Math.min(1, (k - 0.12) / 0.5) * Math.PI);
+        const squash = k < 0.12 ? Math.sin((k / 0.12) * Math.PI) * 0.14 : 0;
+        o.position.y = 0.12 + j * 0.5;
+        o.scale.set(1 + squash, 1 - squash + j * 0.06, 1 + squash);
+      }
+      if (sp.hop && now - sp.hop > 1400) sp.hop = 0;
+    }
+    if (!unwrapAt) {
+      const k = spots.ideas.hop ? (now - spots.ideas.hop) / 1000 : 1;
+      hero.userData.lid.position.y = hero.userData.h * 0.9 + Math.sin(Math.min(1, Math.max(0, k - 0.2) / 0.6) * Math.PI) * 0.55;
+      hero.userData.lid.rotation.z = Math.sin(Math.min(1, Math.max(0, k - 0.2) / 0.6) * Math.PI) * 0.25;
+    }
+
     renderer.render(scene, camera);
+
+    // Таблички следуют за предметами; на дальней стороне острова и вне общего плана гаснут
+    const home = shotName === 'home';
+    layer.classList.toggle('on', home);
+    for (const sp of Object.values(spots)) {
+      if (!sp.el) continue;
+      sp.obj.getWorldPosition(v3);
+      if (sp.mid) v3.lerp(sp.mid.getWorldPosition(v3b), 0.5);
+      v3.y += sp.y;
+      const depth = v3.z;
+      v3.project(camera);
+      const vis = home ? Math.max(0, Math.min(1, (depth + 1.4) / 1.6)) : 0;
+      sp.el.style.transform = `translate(${((v3.x + 1) / 2) * innerWidth}px, ${((1 - v3.y) / 2) * innerHeight}px)`;
+      sp.el.style.opacity = vis;
+      sp.el.style.zIndex = Math.round(depth * 10 + 100);
+      sp.el.style.pointerEvents = vis > 0.5 ? 'auto' : 'none';
+    }
   }
 
   // Первый кадр — облёт: камера заходит издалека и сверху
@@ -457,6 +551,8 @@ export function createScene(canvas) {
       aim();
     },
     garland: setGarland,
+    hotspots: setHotspots,
+    onPick(fn) { onPick = fn; },
     resetGift() {
       unwrapAt = 0;
       bursting = false;

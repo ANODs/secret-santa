@@ -44,12 +44,6 @@ const store = {
 };
 const chev = '<svg class="ic chev" width="18" height="18" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>';
 const svg = (d, s = 22) => `<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24">${d}</svg>`;
-const ICON = {
-  circles: '<circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M3 19c0-3 2.5-5 5-5s5 2 5 5M11 19c0-3 2.5-5 5-5s5 2 5 5"/>',
-  ideas: '<path d="M9 18h6M10 21h4M12 3a6 6 0 00-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0012 3z"/>',
-  how: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 114 2c-.9.6-1.5 1-1.5 2M12 17h.01"/>',
-  elves: '<path d="M12 3l2.5 5.5L20 9l-4 4 1 6-5-3-5 3 1-6-4-4 5.5-.5z"/>',
-};
 
 let toastTimer;
 function toast(text) {
@@ -160,19 +154,25 @@ SCREENS.home = async () => {
     status = `<div class="grow"><b>${T.closed}</b><span>${T.circlesSub}</span></div>`;
     cta = `<button class="btn red" data-go="new">${T.newCircle}</button>`;
   }
-  const nav = [['circles', T.navCircles, me.circles.length], ['ideas', T.navIdeas], me.orphans ? ['elves', T.navElves, me.orphans] : ['how', T.navHow]]
-    .map(([id, label, n]) => `<button data-go="${id}">${svg(ICON[id])}${label}${n ? `<span class="badge">${n}</span>` : ''}</button>`).join('');
+  // Меню — сам остров: таблички над предметами, касание открывает раздел
+  scene.hotspots([
+    { id: 'ideas', label: T.navIdeas },
+    { id: 'letter', label: w.card ? T.myLetter : T.navLetter },
+    { id: 'circles', label: T.navCircles, badge: me.circles.length || '' },
+    { id: 'how', label: T.navHow },
+    ...(me.orphans ? [{ id: 'elves', label: T.navElves, badge: me.orphans }] : []),
+  ]);
 
   app.innerHTML = `
-    <div class="hero"><p class="eyebrow">${T.eyebrow}</p><h1 class="title">${T.title}</h1></div>
-    <div class="dock"><div class="status">${status}</div>${cta}<div class="nav">${nav}</div></div>`;
+    <div class="hero"><p class="eyebrow">${T.eyebrow}</p><h1 class="title">${T.title}</h1><p class="hint">${T.hint}</p></div>
+    <div class="dock"><div class="status">${status}</div>${cta}</div>`;
   on('[data-pair]', (e, el) => go('pair', +el.dataset.pair));
   on('[data-letter]', (e, el) => go('letter', el.dataset.letter));
   on('[data-go]', (e, el) => go(el.dataset.go));
 };
 
 SCREENS.how = async () => {
-  sheet('ideas', `<h1>${T.howTitle}</h1>
+  sheet('how', `<h1>${T.howTitle}</h1>
     <ol class="how" style="margin-top:20px">${T.how.map(([b, s]) => `<li><b>${b}</b><span>${s}</span></li>`).join('')}</ol>
     <p class="label">${T.eyebrow}</p>
     <ol class="how">${T.rules.map(([b, s]) => `<li><b>${b}</b><span>${s}</span></li>`).join('')}</ol>`);
@@ -497,6 +497,15 @@ SCREENS.idea = async (id) => {
   sheet('ideas', `<p class="eyebrow" style="text-align:left">${esc(f.time)}</p><h1>${esc(f.name)}</h1><p class="sub">${esc(f.need)}</p>
     <ol class="how" style="margin-top:22px">${f.steps.map((s) => `<li><span style="color:var(--ink);font-size:15px">${esc(s)}</span></li>`).join('')}</ol>`);
 };
+
+// Касание предмета на острове: даём ему подпрыгнуть и только потом везём камеру в раздел
+scene.onPick((id) => {
+  if (current?.name !== 'home') return;
+  haptic('medium');
+  const w = me?.world;
+  const to = { ideas: ['ideas'], circles: ['circles'], how: ['how'], elves: ['elves'], letter: w?.status === 'open' ? ['letter', 'world'] : ['circles'] }[id];
+  setTimeout(() => go(...to), 420);
+});
 
 // ───── Старт ─────
 // startapp из ссылки t.me/бот?startapp=… или ?go=… из кнопки бота
