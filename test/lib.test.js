@@ -67,3 +67,27 @@ test('initData: своя подпись проходит, чужая и стар
   assert.equal(await verifyInitData(data, 'other', 1100), null);
   assert.equal(await verifyInitData(data, 'token', 1000 + 90000), null);
 });
+
+import { DAY, HOUR, NEWS, digestKey, drawReminder, intro } from '../src/news.js';
+
+test('визитка новичка: имя, город и два увлечения, без склонений', () => {
+  const p = intro({ name: 'Максим', city: 'Казань' }, 'горы, плёнка, настолки', 'Max B');
+  assert.deepEqual(p, { name: 'Максим', city: 'Казань', loves: ['горы', 'плёнка'] });
+  assert.equal(NEWS.ru.joined('в компании «Офис»', [p], 12), '🎄 <b>Максим</b> теперь с нами в компании «Офис».\nКазань · горы, плёнка\n\nВсего уже 12 человек.');
+  assert.match(NEWS.ru.joined('в общей игре', [p, p], 3), /• <b>Максим<\/b> · Казань · горы, плёнка/);
+  assert.equal(intro({}, '', 'Max B').name, 'Max B');
+});
+
+test('напоминания о жеребьёвке: за 3 дня, за день и за час, в общей игре без часового', () => {
+  assert.equal(drawReminder(5 * DAY, false), null);
+  assert.equal(drawReminder(2.5 * DAY, false), 'days');
+  assert.equal(drawReminder(20 * HOUR, false), 'day');
+  assert.equal(drawReminder(30 * 60_000, false), 'hour');
+  assert.equal(drawReminder(30 * 60_000, true), null);
+  assert.equal(drawReminder(-1, false), null);
+});
+
+test('вечерняя сводка общей игры — раз в сутки после 15:00 UTC', () => {
+  assert.equal(digestKey(Date.UTC(2026, 11, 3, 14, 59)), null);
+  assert.equal(digestKey(Date.UTC(2026, 11, 3, 15, 1)), 'digest:world:2026-12-03');
+});

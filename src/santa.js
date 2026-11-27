@@ -2,15 +2,15 @@
 import { DurableObject } from 'cloudflare:workers';
 import { CODES, cleanCard, cleanLink, cleanText, codename as codenameOf, displayName, drawRing, drawWorld, langOf, mediaOf } from './lib.js';
 import { TEXT } from './text.js';
+import { DAY, JOIN_DEBOUNCE, NEWS, PROGRESS_EVERY, digestKey, drawReminder, intro } from './news.js';
 import HTML_RU from './widget.html';
 import HTML_EN from './widget.en.html';
 
 const WIDGETS = { ru: HTML_RU, en: HTML_EN };
-const DAY = 86400_000;
 const SEND_PER_TICK = 25; // Telegram пропускает около 30 сообщений в секунду от бота
 
 export async function tg(env, method, params) {
-  const res = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}${env.TEST_ENV === '1' ? '/test' : ''}/${method}`, {
+  const res = await fetch(`${env.TG_API || 'https://api.telegram.org'}/bot${env.BOT_TOKEN}${env.TEST_ENV === '1' ? '/test' : ''}/${method}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(params),
@@ -72,7 +72,9 @@ export class Santa extends DurableObject {
     s('CREATE TABLE IF NOT EXISTS reports (pair INTEGER NOT NULL, by INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (pair, by))');
     s('CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)');
     // Новые колонки: аватарка, анкета «о себе», подписал ли Санта подарок своим именем
-    for (const q of ['ALTER TABLE users ADD COLUMN photo TEXT', "ALTER TABLE members ADD COLUMN about TEXT NOT NULL DEFAULT '{}'", 'ALTER TABLE pairs ADD COLUMN signed INTEGER NOT NULL DEFAULT 0']) {
+    for (const q of ['ALTER TABLE users ADD COLUMN photo TEXT', "ALTER TABLE members ADD COLUMN about TEXT NOT NULL DEFAULT '{}'", 'ALTER TABLE pairs ADD COLUMN signed INTEGER NOT NULL DEFAULT 0',
+      // announced = 0: о новичке ещё не рассказали остальным; muted = 1: человек выключил общие рассылки
+      'ALTER TABLE members ADD COLUMN announced INTEGER NOT NULL DEFAULT 1', 'ALTER TABLE users ADD COLUMN muted INTEGER NOT NULL DEFAULT 0']) {
       try { s(q); } catch {}
     }
   }
@@ -230,11 +232,13 @@ export class Santa extends DurableObject {
         const { card, error } = cleanCard(body.card);
         if (error) fail(400, error);
         const f = JSON.stringify(card.formats), s = JSON.stringify(card.skills), ab = JSON.stringify(card.about);
+        const first = !this.one('SELECT 1 FROM members WHERE circle = ? AND user = ?', circle.id, me);
         this.sql.exec(
-          `INSERT INTO members (circle, user, wish, likes, avoid, formats, skills, about, joined) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `INSERT INTO members (circle, user, wish, likes, avoid, formats, skills, about, joined, announced) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
            ON CONFLICT (circle, user) DO UPDATE SET wish = excluded.wish, likes = excluded.likes, avoid = excluded.avoid, formats = excluded.formats, skills = excluded.skills, about = excluded.about`,
           circle.id, me, card.wish, card.likes, card.avoid, f, s, ab, Date.now(),
         );
+        if (first) this.welcome(circle, user);
         this.dirty(circle.id);
         return this.circleView(circle, me);
       }
@@ -489,6 +493,12 @@ export class Santa extends DurableObject {
       return;
     }
 
+    if (command === 'mute') {
+      const muted = user.muted ? 0 : 1;
+      this.sql.exec('UPDATE users SET muted = ? WHERE id = ?', muted, user.id);
+      return tg(this.env, 'sendMessage', { chat_id: chat.id, text: NEWS[user.lang][muted ? 'muted' : 'unmuted'] });
+    }
+
     if (command === 'start' || command === 'santa') {
       await this.sendWidget(chat.id, 'world', user.lang);
       if (command === 'start') {
@@ -692,6 +702,113 @@ export class Santa extends DurableObject {
     if (!alarm || alarm > at) await this.ctx.storage.setAlarm(at);
   }
 
+  // ───── Рассылки ─────
+
+  // true только при первом вызове с этим ключом: каждое напоминание уходит один раз
+  once(key) {
+    return this.sql.exec('INSERT OR IGNORE INTO kv (k, v) VALUES (?, ?)', key, String(Date.now())).rowsWritten > 0;
+  }
+
+  // Участники круга, которым можно слать общие рассылки
+  audience(circleId, except = []) {
+    return this.all('SELECT u.id, u.lang FROM members m JOIN users u ON u.id = m.user WHERE m.circle = ? AND u.muted = 0', circleId)
+      .filter((u) => !except.includes(u.id));
+  }
+
+  shareButton(lang, circle) {
+    const bot = this.get('bot') || this.env.BOT_USERNAME;
+    const link = `https://t.me/${bot}?startapp=${circle.id === 'world' ? 'home' : `c_${circle.id}`}`;
+    return { inline_keyboard: [[{ text: NEWS[lang].invite, url: `https://t.me/share/url?url=${encodeURIComponent(link)}` }]] };
+  }
+
+  // Подтверждение новичку: письмо принято, когда жеребьёвка, позвать друзей
+  welcome(circle, user) {
+    const T = TEXT[user.lang], N = NEWS[user.lang];
+    const when = new Date(circle.draw_at).toLocaleString(user.lang === 'ru' ? 'ru-RU' : 'en-GB', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Moscow' });
+    this.notify(user.id, N.welcome(T.where(circle), when), { reply_markup: this.shareButton(user.lang, circle) });
+  }
+
+  news(now) {
+    // 1. Новички. В компании — через минуту-полторы одним сообщением всем остальным; в общей игре — вечерней сводкой
+    for (const c of this.all("SELECT * FROM circles WHERE status = 'open'")) {
+      const world = c.id === 'world';
+      // Ждём, пока самый свежий новичок провисит паузу: пришедшие по одной ссылке попадут в одно сообщение
+      const fresh = this.all(
+        `SELECT m.user, m.about, m.likes, m.joined, u.name FROM members m JOIN users u ON u.id = m.user
+         WHERE m.circle = ? AND m.announced = 0 ORDER BY m.joined`, c.id,
+      );
+      if (!fresh.length || (!world && now - fresh[fresh.length - 1].joined < JOIN_DEBOUNCE)) continue;
+      if (world) {
+        const key = digestKey(now);
+        if (!key || !this.once(key)) continue;
+      }
+      const total = this.one('SELECT COUNT(*) AS n FROM members WHERE circle = ?', c.id).n;
+      const ids = fresh.map((f) => f.user);
+      // Каждому — список новичков без него самого: основатель узнает о пришедших, пришедшие — друг о друге
+      for (const u of this.audience(c.id)) {
+        const list = fresh.filter((f) => f.user !== u.id).map((f) => intro(parse(f.about, {}), f.likes, f.name));
+        if (!list.length) continue;
+        const N = NEWS[u.lang];
+        const text = world ? N.digest(list, total, Math.max(1, Math.ceil((c.draw_at - now) / DAY))) : N.joined(TEXT[u.lang].where(c), list, total);
+        this.notify(u.id, text, { reply_markup: this.shareButton(u.lang, c) });
+      }
+      this.sql.exec(`UPDATE members SET announced = 1 WHERE circle = ? AND user IN (${ids.map(() => '?').join(',')})`, c.id, ...ids);
+    }
+
+    // 2. Перед жеребьёвкой: за 3 дня и за день — проверить анкету; за час — только компаниям
+    for (const c of this.all("SELECT * FROM circles WHERE status = 'open'")) {
+      const world = c.id === 'world', left = c.draw_at - now;
+      const kind = drawReminder(left, world);
+      // Только что созданной компании не напоминаем: её участники ещё собираются
+      const age = now - c.created;
+      if (!kind || (kind === 'days' && age < DAY) || (kind === 'day' && age < 6 * 3600_000)) continue;
+      if (!this.once(`draw:${kind}:${c.id}`)) continue;
+      for (const u of this.audience(c.id)) {
+        const N = NEWS[u.lang], where = TEXT[u.lang].where(c);
+        const text = kind === 'hour' ? N.drawHour(where) : kind === 'day' ? N.drawTomorrow(where) : N.drawSoon(where, Math.max(2, Math.round(left / DAY)));
+        this.notify(u.id, text, kind === 'hour' ? {} : this.openButton(u.id, `c_${c.id}`, 'open'));
+      }
+      // Тем, кто открывал бота, но письма в общую игру так и не написал — что сбор закрывается
+      if (world && kind !== 'hour') {
+        const idle = this.all("SELECT id, lang FROM users WHERE muted = 0 AND id NOT IN (SELECT user FROM members WHERE circle = 'world') LIMIT 5000");
+        for (const u of idle) this.notify(u.id, NEWS[u.lang].lettersClosing(Math.max(1, Math.round(left / DAY))), this.openButton(u.id, 'c_world', 'write'));
+      }
+    }
+
+    // 3. Мастерская: за неделю до срока — тем, кто так и не начал (но не раньше чем через сутки после жеребьёвки)
+    for (const p of this.all("SELECT p.*, c.gift_by FROM pairs p JOIN circles c ON c.id = p.circle WHERE p.status = 'active' AND p.progress = 0 AND c.gift_by - ? < ? AND p.created < ?", now, 7 * DAY, now - DAY)) {
+      if (p.gift_by - now < 3 * DAY || !this.once(`start:${p.id}`)) continue;
+      const lang = this.langOfUser(p.santa);
+      this.notify(p.santa, NEWS[lang].startNudge(this.wardName(p), Math.ceil((p.gift_by - now) / DAY)), this.openButton(p.santa, `p_${p.id}`));
+    }
+
+    // 4. «Под ёлкой уже N подарков» — тем, кто ещё не упаковал, когда число выросло и прошло достаточно времени
+    for (const c of this.all("SELECT * FROM circles WHERE status = 'drawn'")) {
+      const st = this.one("SELECT COUNT(*) AS n, SUM(status IN ('delivered', 'opened')) AS d FROM pairs WHERE circle = ?", c.id);
+      const [lastD, lastAt] = (this.get(`progress:${c.id}`) || '0:0').split(':').map(Number);
+      const every = c.id === 'world' ? PROGRESS_EVERY.world : PROGRESS_EVERY.group;
+      if (!st.d || st.d <= lastD || now - lastAt < every || st.d >= st.n) continue;
+      this.set(`progress:${c.id}`, `${st.d}:${now}`);
+      for (const p of this.all("SELECT p.* FROM pairs p JOIN users u ON u.id = p.santa WHERE p.circle = ? AND p.status = 'active' AND u.muted = 0", c.id)) {
+        const lang = this.langOfUser(p.santa);
+        this.notify(p.santa, NEWS[lang].underTree(st.d, st.n, this.wardName(p)), this.openButton(p.santa, `p_${p.id}`));
+      }
+    }
+
+    // 5. Подарок лежит неоткрытым сутки — напоминаем подопечному
+    for (const p of this.all("SELECT * FROM pairs WHERE status = 'delivered' AND delivered_at < ?", now - DAY)) {
+      if (!this.once(`unopened:${p.id}`)) continue;
+      this.notify(p.ward, NEWS[this.langOfUser(p.ward)].giftWaiting(), this.openButton(p.ward, `p_${p.id}`, 'openGift'));
+    }
+
+    // 6. Все подарки круга открыты — общее спасибо
+    for (const c of this.all("SELECT * FROM circles WHERE status = 'drawn'")) {
+      const st = this.one("SELECT COUNT(*) AS n, SUM(status = 'opened') AS o FROM pairs WHERE circle = ?", c.id);
+      if (!st.n || st.o < st.n || !this.once(`done:${c.id}`)) continue;
+      for (const u of this.audience(c.id)) this.notify(u.id, NEWS[u.lang].allOpened(TEXT[u.lang].where(c), st.n));
+    }
+  }
+
   async alarm() {
     const now = Date.now();
     this.world();
@@ -716,6 +833,7 @@ export class Santa extends DurableObject {
         this.notify(p.santa, TEXT[lang].remind(this.wardName(p), 3), this.openButton(p.santa, `p_${p.id}`));
       }
     }
+    this.news(now);
     this.flushWidgets();
     const left = await this.drain();
 
@@ -726,6 +844,9 @@ export class Santa extends DurableObject {
     if (draw) next.push(draw);
     const due = this.one("SELECT MIN(c.gift_by) AS t FROM pairs p JOIN circles c ON c.id = p.circle WHERE p.status = 'active'").t;
     if (due) next.push(due, due - DAY, due - 3 * DAY);
+    // Новички в компаниях ждут объявления — проснёмся, когда пройдёт пауза на сбор
+    const fresh = this.one("SELECT MAX(m.joined) AS t FROM members m JOIN circles c ON c.id = m.circle WHERE m.announced = 0 AND c.id != 'world'").t;
+    if (fresh) next.push(fresh + JOIN_DEBOUNCE + 1000);
     await this.ctx.storage.setAlarm(Math.max(now + 1000, Math.min(...next.filter((x) => x > now))));
   }
 }
