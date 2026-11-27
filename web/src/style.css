@@ -259,3 +259,20 @@ textarea:focus, input:focus { background: #fff; box-shadow: 0 0 0 2px rgba(150, 
 .msg.me { box-shadow: 0 0 0 1px rgba(150, 195, 245, 0.35), 0 0 16px rgba(150, 195, 245, 0.25); }
 .msg.them { margin-top: 8px; background: linear-gradient(180deg, rgba(232, 242, 255, 0.9), rgba(245, 249, 255, 0.95)); box-shadow: var(--ice-edge); }
 .hint-box { box-shadow: 0 0 0 1px rgba(242, 181, 68, 0.35); }
+
+/* ───── Тур первого входа ───── */
+body.touring #app { opacity: 0; pointer-events: none; transition: opacity 0.4s; }
+#app { transition: opacity 0.4s; }
+#coach { position: fixed; z-index: 7; left: 12px; right: 12px; bottom: calc(14px + env(safe-area-inset-bottom)); max-width: 460px; margin: 0 auto; padding: 22px 20px 18px; border-radius: 30px;
+  background: var(--paper) var(--frost-vine) no-repeat 6px 8px / 70px 70px; box-shadow: var(--shadow), 0 0 0 1px rgba(205, 225, 250, 0.7); }
+#coach::before { content: ''; position: absolute; left: 14px; right: 14px; top: -9px; height: 20px; background: var(--snowcap) repeat-x 0 0 / 120px 20px; filter: drop-shadow(0 1px 1px rgba(60, 80, 120, 0.12)); }
+#coach.in { animation: coach 0.55s var(--out) both; }
+#coach.gone { opacity: 0; transform: translateY(30px); transition: all 0.4s var(--out); }
+@keyframes coach { from { opacity: 0; transform: translateY(24px) scale(0.98); } }
+#coach h2 { font: italic 600 26px/1.1 var(--serif); margin: 10px 0 8px; }
+#coach p { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.5; }
+#coach .btns { margin-top: 18px; }
+#coach .dots { display: flex; gap: 6px; justify-content: center; }
+#coach .dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--line); transition: all 0.3s var(--spring); }
+#coach .dots i.done { background: rgba(229, 72, 77, 0.45); }
+#coach .dots i.on { width: 22px; border-radius: 4px; background: var(--red); }

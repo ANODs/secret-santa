@@ -52,6 +52,15 @@ const ru = {
   err: { wish_short: 'Напиши хотя бы пару предложений', no_formats: 'Выбери хотя бы один формат', no_skills: 'Отметь, что умеешь', no_username: 'Нужен ник в Telegram', closed: 'Сбор писем закрыт', few: 'Нужно хотя бы трое', empty_gift: 'Подарок пустой', link: 'Это не ссылка', taken: 'Его уже забрали', slow_down: 'Слишком быстро, передохни', auth: 'Открой из Telegram', server: 'Что-то сломалось, попробуй ещё', no_circle: 'Компания не найдена', draw_at: 'Проверь дату', gift_by: 'Срок позже жеребьёвки', name: 'Придумай название' },
   dateFmt: 'ru-RU', ok: 'Хорошо', home: 'На главную',
 
+  // Тур первого входа
+  t1: 'Добро пожаловать на остров', t1s: 'Здесь Тайный Санта, где подарки делают своими руками: видео с друзьями, песни, квесты. Давай покажу, что тут где.',
+  t2: 'Почтовый ящик', t2s: 'Здесь пишут письмо Санте. Расскажи о себе — что любишь, что слушаешь, каким был год. Твой Санта увидит только это.',
+  t3: 'Большая ёлка', t3s: (d) => `Это общая игра. ${d ? `${d} — жеребьёвка` : 'В день жеребьёвки'}: тебе достанется подопечный и его анкета.`,
+  t4: 'Подарки', t4s: (d) => `Здесь идеи, что сделать за вечер-два. Покупать ничего не нужно.${d ? ` Подарок надо отправить до ${d}.` : ''}`,
+  t5: 'Гирлянда', t5s: 'Это компании: тайный Санта для своих — друзей, команды или чата. Свои даты и своя жеребьёвка.',
+  t6: 'Снеговик хранит тайну', t6s: 'Ты знаешь, кому даришь, а он тебя — нет. Вопросы подопечному — через анонимный чат. Забудешь правила — спроси снеговика.',
+  t7: 'Остров твой', t7s: 'Крути его пальцем и нажимай на предметы. А начать лучше с письма.',
+  tourSkip: 'Пропустить', tourLook: 'Осмотреться', tourDone: 'Поехали', tourAgain: 'Тур ещё раз',
   // Анкета
   pCity: 'Город', pWork: 'Чем занимается', pLikes: 'Увлечения', pMusic: 'Слушает', pWatch: 'Смотрит и читает', pJoys: 'Маленькие радости', pYear: 'Его год', pDream: 'Мечтает', pFriends: 'Близкие люди', pLinks: 'Где посмотреть',
   a1: 'Давай знакомиться', a1sub: 'Санта узнает о тебе только то, что ты здесь расскажешь. Чем подробнее, тем точнее подарок.',
@@ -130,6 +139,14 @@ const en = {
   dateFmt: 'en-GB', ok: 'OK', home: 'Home',
 
   pCity: 'City', pWork: 'Does', pLikes: 'Hobbies', pMusic: 'Listens to', pWatch: 'Watches and reads', pJoys: 'Little joys', pYear: 'Their year', pDream: 'Dreams of', pFriends: 'Close people', pLinks: 'Find them at',
+  t1: 'Welcome to the island', t1s: 'This is a Secret Santa where gifts are handmade: videos with friends, songs, quests. Let me show you around.',
+  t2: 'The mailbox', t2s: 'This is where you write to Santa. Tell about yourself — what you love, listen to, how your year went. Your Santa sees only this.',
+  t3: 'The big tree', t3s: (d) => `This is the open game. ${d ? `On ${d} is the draw` : 'On draw day'}: you get a giftee and their profile.`,
+  t4: 'The gifts', t4s: (d) => `Ideas for what to make in an evening or two. Nothing to buy.${d ? ` Send your gift by ${d}.` : ''}`,
+  t5: 'The garland', t5s: 'These are groups: a Secret Santa for your own people — friends, a team or a chat. Your dates, your draw.',
+  t6: 'The snowman keeps the secret', t6s: 'You know who you give to; they don’t know you. Ask questions through the anonymous chat. Forget the rules — ask the snowman.',
+  t7: 'The island is yours', t7s: 'Spin it with a finger and tap things. Best to start with a letter.',
+  tourSkip: 'Skip', tourLook: 'Look around', tourDone: 'Let’s go', tourAgain: 'Replay tour',
   a1: 'Let’s get acquainted', a1sub: 'Your Santa only learns what you tell them here. The more detail, the better the gift.',
   fName: 'What should we call you', fNamePh: 'Anna, Tom, Bunny', fCity: 'City', fCityPh: 'Lisbon', fWork: 'What you do', fWorkPh: 'studying design, working as a barista',
   a2: 'What you love', a2sub: 'Be specific: not “music” but “Björk and old jazz”.',

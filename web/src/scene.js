@@ -20,7 +20,7 @@ export function createScene(canvas, opts = {}) {
   // Вечер (opts.mood = 'evening') — для оформления бота: сумерки, низкое тёплое солнце, ярче фонари и огоньки
   const EVE = opts.mood === 'evening';
   // Объявлено до первого кадра: кадр читает его сразу при создании сцены
-  let isolated = false;
+  let isolated = false, touring = false;
   renderer.toneMappingExposure = EVE ? 1.25 : 1.1;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
@@ -225,6 +225,8 @@ export function createScene(canvas, opts = {}) {
   const cam = { pos: new THREE.Vector3(6, 9, 24), look: new THREE.Vector3(0, 1, 0) };
   const goal = { pos: new THREE.Vector3(), look: new THREE.Vector3(), rot: 0 };
   let spin = 0, tiltX = 0, tiltY = 0;
+  // Пролёт первого входа: камера летит к острову из глубины неба по дуге, остров доворачивается
+  let fly = null;
 
   function aim() {
     if (shot.angle == null) {
@@ -335,12 +337,25 @@ export function createScene(canvas, opts = {}) {
     if (shot.angle == null) { if (!drag?.moved && !opts.still) spin += dt * (P ? TAU / P : 0.08); world.rotation.y += (spin - world.rotation.y) * (drag?.moved ? 0.25 : 0.03); }
     else { world.rotation.y += (goal.rot - world.rotation.y) * Math.min(1, dt * 2.2); spin = world.rotation.y; }
     if (opts.manual) world.rotation.y = shot.angle == null ? spin : goal.rot;
+    let flyU = -1;
+    if (fly) {
+      flyU = Math.min(1, (performance.now() - fly.t0) / fly.dur);
+      const e = flyU < 0.5 ? 4 * flyU ** 3 : 1 - (-2 * flyU + 2) ** 3 / 2;
+      world.rotation.y = fly.rot0 + (fly.rot1 - fly.rot0) * (1 - (1 - flyU) ** 3);
+      spin = world.rotation.y;
+      cam.pos.lerpVectors(fly.from, goal.pos, e);
+      cam.pos.y += Math.sin(e * Math.PI) * 3.5;
+      cam.look.lerpVectors(fly.look0, goal.look, e);
+      if (flyU >= 1) { const done = fly.done; fly = null; done(); }
+    }
     floater.position.y = Math.sin(P ? (t * TAU) / P : t * 0.6) * 0.08;
 
     // Камера едет к кадру с мягким догоном — переход выглядит как проезд, а не прыжок
     const k = Math.min(1, dt * 1.8);
-    cam.pos.lerp(goal.pos, k);
-    cam.look.lerp(goal.look, k);
+    if (flyU < 0) {
+      cam.pos.lerp(goal.pos, k);
+      cam.look.lerp(goal.look, k);
+    }
     camera.position.set(cam.pos.x + tiltX * 0.35, cam.pos.y - tiltY * 0.25, cam.pos.z);
     camera.lookAt(cam.look);
     sheet += (sheetTarget - sheet) * k;
@@ -440,7 +455,7 @@ export function createScene(canvas, opts = {}) {
     renderer.render(scene, camera);
 
     // Таблички следуют за предметами; на дальней стороне острова и вне общего плана гаснут
-    const home = shotName === 'home';
+    const home = shotName === 'home' && !fly && !touring;
     layer.classList.toggle('on', home);
     // Сначала считаем, где должна стоять каждая табличка, потом разводим налезающие: дальняя уходит выше
     const placed = [];
@@ -493,6 +508,21 @@ export function createScene(canvas, opts = {}) {
 
   return {
     isolate,
+    // Первый вход: остров далеко внизу, камера подлетает за dur миллисекунд
+    intro(dur = 5200) {
+      shot = SHOTS.home;
+      shotName = 'home';
+      sheetTarget = 0;
+      aim();
+      const from = new THREE.Vector3(-10, 30, 70);
+      cam.pos.copy(from);
+      cam.look.set(0, 6, 0);
+      return new Promise((resolve) => {
+        fly = { t0: performance.now(), dur, from, look0: cam.look.clone(), rot0: world.rotation.y - Math.PI * 1.4, rot1: world.rotation.y, done: resolve };
+      });
+    },
+    // Во время тура таблички прячутся: говорит карточка тура
+    tour(on) { touring = on; },
     // Съёмка: шаг времени и мгновенный переход камеры в кадр
     step: frame,
     snap() { cam.pos.copy(goal.pos); cam.look.copy(goal.look); sheet = sheetTarget; },

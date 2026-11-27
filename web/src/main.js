@@ -204,7 +204,8 @@ SCREENS.home = async () => {
 };
 
 SCREENS.how = async () => {
-  sheet('how', `<h1>${T.howTitle}</h1>
+  setTimeout(() => on('#replay', () => { history.length = 0; go('home', null, { replace: true }); setTimeout(startTour, 700); }), 0);
+  sheet('how', `<button class="btn soft small" id="replay" style="float:right;margin-top:4px">${T.tourAgain}</button><h1>${T.howTitle}</h1>
     <ol class="how" style="margin-top:20px">${T.how.map(([b, s]) => `<li><b>${b}</b><span>${s}</span></li>`).join('')}</ol>
     <p class="label">${T.eyebrow}</p>
     <ol class="how">${T.rules.map(([b, s]) => `<li><b>${b}</b><span>${s}</span></li>`).join('')}</ol>`);
@@ -613,10 +614,86 @@ if (!inTelegram && params.get('shot')) {
   throw new Error('shot preview');
 }
 
+// ───── Первый вход: пролёт к острову и тур ─────
+const TOUR_KEY = 'santa:tour';
+const markTour = () => {
+  store.set(TOUR_KEY, 1);
+  try { tg?.CloudStorage?.setItem(TOUR_KEY, '1'); } catch {}
+};
+// Был ли тур: на этом устройстве или (через облако Telegram) на другом
+const tourSeen = () => new Promise((resolve) => {
+  if (store.get(TOUR_KEY)) return resolve(true);
+  try {
+    if (!tg?.CloudStorage) return resolve(false);
+    tg.CloudStorage.getItem(TOUR_KEY, (err, v) => resolve(!err && v === '1'));
+    setTimeout(() => resolve(false), 1500);
+  } catch { resolve(false); }
+});
+
+// Тур: камера подлетает к каждому предмету, внизу карточка с пояснением
+let touring = false;
+async function startTour() {
+  if (touring) return;
+  touring = true;
+  try { me ||= await api('GET', 'me'); } catch {}
+  const w = me?.world;
+  const steps = [
+    { shot: 'home', title: T.t1, text: T.t1s },
+    { shot: 'letter', title: T.t2, text: T.t2s },
+    { shot: 'home', title: T.t3, text: T.t3s(w ? date(w.draw_at) : '') },
+    { shot: 'ideas', title: T.t4, text: T.t4s(w ? date(w.gift_by) : '') },
+    { shot: 'circle', title: T.t5, text: T.t5s },
+    { shot: 'how', title: T.t6, text: T.t6s },
+    { shot: 'home', title: T.t7, text: T.t7s, last: true },
+  ];
+  let i = 0;
+  document.body.classList.add('touring');
+  scene.tour(true);
+  const box = document.createElement('div');
+  box.id = 'coach';
+  document.body.appendChild(box);
+  const end = (then) => {
+    markTour();
+    touring = false;
+    box.classList.add('gone');
+    setTimeout(() => box.remove(), 500);
+    document.body.classList.remove('touring');
+    scene.tour(false);
+    scene.shot('home', false);
+    then?.();
+  };
+  const render = () => {
+    const st = steps[i];
+    scene.shot(st.shot, st.shot !== 'home');
+    box.innerHTML = `<div class="dots">${steps.map((_, k) => `<i class="${k === i ? 'on' : k < i ? 'done' : ''}"></i>`).join('')}</div>
+      <h2>${st.title}</h2><p>${st.text}</p>
+      <div class="btns">${st.last
+        ? `<button class="btn soft" id="tskip">${T.tourLook}</button><button class="btn red" id="tgo">${me?.world?.card || me?.world?.status !== 'open' ? T.tourDone : T.write}</button>`
+        : `<button class="btn soft" id="tskip">${T.tourSkip}</button><button class="btn" id="tnext">${T.next}</button>`}</div>`;
+    box.classList.remove('in');
+    void box.offsetWidth;
+    box.classList.add('in');
+    box.querySelector('#tnext')?.addEventListener('click', () => { i++; render(); });
+    box.querySelector('#tskip').addEventListener('click', () => end());
+    box.querySelector('#tgo')?.addEventListener('click', () => end(() => {
+      if (me?.world?.status === 'open' && !me.world.card) go('letter', 'world');
+    }));
+  };
+  render();
+}
+
 // ───── Старт ─────
 // startapp из ссылки t.me/бот?startapp=… или ?go=… из кнопки бота
 const start = tg?.initDataUnsafe?.start_param || params.get('go') || 'home';
 const m = /^([cp])_(\w+)$/.exec(start);
 if (m) { history.push({ name: 'home' }); go(m[1] === 'p' ? 'pair' : 'circle', m[1] === 'p' ? +m[2] : m[2], { replace: true }); }
 else if (['elves', 'new', 'ideas', 'circles'].includes(start)) { history.push({ name: 'home' }); go(start, null, { replace: true }); }
-else go('home');
+else {
+  go('home');
+  // Первый вход: остров далеко внизу, камера подлетает к нему, затем тур
+  tourSeen().then((seen) => {
+    if (seen) return;
+    document.body.classList.add('touring');
+    scene.intro(5600).then(() => setTimeout(startTour, 300));
+  });
+}
