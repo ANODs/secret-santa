@@ -71,6 +71,8 @@ export class Santa extends DurableObject {
     s('CREATE TABLE IF NOT EXISTS outbox (id INTEGER PRIMARY KEY AUTOINCREMENT, method TEXT NOT NULL, params TEXT NOT NULL, relay TEXT, tries INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL)');
     s('CREATE TABLE IF NOT EXISTS reports (pair INTEGER NOT NULL, by INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (pair, by))');
     s('CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)');
+    // Очередь на новую жеребьёвку: кто ждёт нового подопечного в круге
+    s('CREATE TABLE IF NOT EXISTS queue (circle TEXT NOT NULL, user INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (circle, user))');
     // Новые колонки: аватарка, анкета «о себе», подписал ли Санта подарок своим именем
     for (const q of ['ALTER TABLE users ADD COLUMN photo TEXT', "ALTER TABLE members ADD COLUMN about TEXT NOT NULL DEFAULT '{}'", 'ALTER TABLE pairs ADD COLUMN signed INTEGER NOT NULL DEFAULT 0',
       // announced = 0: о новичке ещё не рассказали остальным; muted = 1: человек выключил общие рассылки
@@ -130,6 +132,8 @@ export class Santa extends DurableObject {
     return {
       id: c.id, name: c.name, world: c.id === 'world', owner: !!me && c.owner === me, draw_at: c.draw_at, gift_by: c.gift_by, status: c.status,
       count, pairs: stat.n || 0, delivered: stat.d || 0, opened: stat.o || 0,
+      queued: !!me && !!this.one('SELECT 1 FROM queue WHERE circle = ? AND user = ?', c.id, me),
+      santa_active: !!me && !!this.one("SELECT 1 FROM pairs WHERE circle = ? AND santa = ? AND status = 'active'", c.id, me),
       card: mine ? { wish: mine.wish, likes: mine.likes, avoid: mine.avoid, formats: parse(mine.formats, []), skills: parse(mine.skills, []), about: parse(mine.about, {}) } : null,
     };
   }
@@ -260,6 +264,19 @@ export class Santa extends DurableObject {
           allow_user_chats: true, allow_group_chats: true, allow_channel_chats: true,
         });
         return { id: res.id };
+      }
+
+      // Очередь на новую жеребьёвку: для участника круга без подопечного после жеребьёвки
+      if (method === 'POST' && (c === 'queue' || c === 'unqueue')) {
+        if (circle.status !== 'drawn') fail(409, 'not_drawn');
+        if (!member) fail(403, 'not_member');
+        if (c === 'unqueue') this.sql.exec('DELETE FROM queue WHERE circle = ? AND user = ?', circle.id, me);
+        else {
+          if (this.one("SELECT 1 FROM pairs WHERE circle = ? AND santa = ? AND status = 'active'", circle.id, me)) fail(409, 'has_ward');
+          this.sql.exec('INSERT OR IGNORE INTO queue (circle, user, at) VALUES (?, ?, ?)', circle.id, me, Date.now());
+          this.matchQueue();
+        }
+        return this.circleView(this.circle(circle.id), me);
       }
 
       if (method === 'POST' && c === 'leave') {
@@ -400,6 +417,25 @@ export class Santa extends DurableObject {
       }
 
       // Санта не успевает: подопечный уходит эльфам, а этот Санта ему больше не достанется
+      // Смена пары. Санта: подопечный молчит — освобождаем его и ставим Санту в очередь за новым.
+      // Подопечный: Санта молчит — освобождаем пару, нового Санту найдёт очередь или эльфы
+      if (method === 'POST' && c === 'rematch') {
+        if (p.status !== 'active' || !p.santa) fail(409, 'wrapped');
+        const used = Number(this.get(`rematch:${me}:${circle.id}`) || 0);
+        if (used >= 2) fail(429, 'too_many');
+        this.set(`rematch:${me}:${circle.id}`, used + 1);
+        this.orphan(p, false);
+        if (role === 'santa') {
+          this.notify(p.ward, TEXT[this.langOfUser(p.ward)].santaChanged(TEXT[this.langOfUser(p.ward)].where(circle)));
+          this.sql.exec('INSERT OR IGNORE INTO queue (circle, user, at) VALUES (?, ?, ?)', circle.id, me, Date.now());
+        } else {
+          const lang = this.langOfUser(p.santa);
+          this.notify(p.santa, TEXT[lang].wardRematched(TEXT[lang].where(circle)), this.openButton(p.santa, `c_${circle.id}`, 'open'));
+        }
+        this.matchQueue();
+        return { ok: true, queued: role === 'santa' };
+      }
+
       if (method === 'POST' && c === 'drop') {
         editable();
         this.orphan(p, false);
@@ -433,6 +469,27 @@ export class Santa extends DurableObject {
       `SELECT p.* FROM pairs p JOIN members m ON m.circle = p.circle AND m.user = ?
        WHERE p.status = 'orphan' AND p.ward != ? ORDER BY p.id LIMIT 30`, me, me,
     ).filter((p) => !parse(p.dropped, []).includes(me));
+  }
+
+  // Сводит очередь с подопечными без Санты: в том же круге, не сам себе и не тот, кто от этой пары уже отказался.
+  // Первым получает тот, кто ждёт дольше
+  matchQueue() {
+    for (const p of this.all("SELECT * FROM pairs WHERE status = 'orphan' ORDER BY id")) {
+      const dropped = parse(p.dropped, []);
+      const q = this.all('SELECT user FROM queue WHERE circle = ? ORDER BY at', p.circle)
+        .find((r) => r.user !== p.ward && !dropped.includes(r.user) && !this.one("SELECT 1 FROM pairs WHERE circle = ? AND santa = ? AND status = 'active'", p.circle, r.user));
+      if (!q) continue;
+      this.ctx.storage.transactionSync(() => {
+        this.sql.exec("UPDATE pairs SET santa = ?, status = 'active', progress = 0, reminded = 0 WHERE id = ? AND status = 'orphan'", q.user, p.id);
+        this.sql.exec('DELETE FROM queue WHERE circle = ? AND user = ?', p.circle, q.user);
+      });
+      const circle = this.circle(p.circle), fresh = this.one('SELECT * FROM pairs WHERE id = ?', p.id);
+      const ls = this.langOfUser(q.user), lw = this.langOfUser(p.ward);
+      this.notify(q.user, TEXT[ls].rematched(TEXT[ls].where(circle), this.wardName(fresh)), this.openButton(q.user, `p_${p.id}`, 'openLetter'));
+      this.notify(p.ward, TEXT[lw].adopted(TEXT[lw].where(circle)), this.openButton(p.ward, `p_${p.id}`));
+      this.personal(q.user);
+      this.personal(p.ward);
+    }
   }
 
   orphan(p, expired) {
@@ -832,6 +889,9 @@ export class Santa extends DurableObject {
       const idle = this.all('SELECT id, lang FROM users WHERE muted = 0 AND id NOT IN (SELECT user FROM members) LIMIT 10000');
       for (const u of idle) this.notify(u.id, NEWS[u.lang].fillReminder(left, dateText(w.draw_at, u.lang)), this.openButton(u.id, 'c_world', 'write'));
     }
+
+    // 8. Очередь на новую жеребьёвку — на случай, если подопечные освободились без участия очереди (срок, «не успеваю»)
+    this.matchQueue();
 
     // 6. Все подарки круга открыты — общее спасибо
     for (const c of this.all("SELECT * FROM circles WHERE status = 'drawn'")) {

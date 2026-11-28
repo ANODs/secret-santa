@@ -386,11 +386,16 @@ SCREENS.circle = async (id) => {
     <p class="sub center">${c.status === 'open' ? `${T.untilDraw} · ${date(c.draw_at, true)}` : T.under(c.delivered, c.pairs)}</p>
     ${mine.map((p) => `<div class="row" data-pair="${p.id}">${dot(p.code)}<div class="grow"><span>${p.role === 'santa' ? T.youAreSanta : T.yourSanta}</span><b>${p.role === 'santa' ? esc(p.name) : T.progressWard[scale(p)]}</b></div>${chev}</div>`).join('')}
     ${people ? `<p class="label">${T.people(c.count)}</p>${people}` : ''}
+    ${c.status === 'drawn' && c.card && !c.santa_active ? `<div class="card-q"><p class="label">${T.queueTitle}</p>${c.queued
+      ? `<p class="sub">${T.queuedText}</p><div class="center"><button class="link" id="unqueue">${T.unqueue}</button></div>`
+      : `<p class="sub">${T.queueText}</p><div class="btns"><button class="btn" id="queue">${T.queueJoin}</button></div>`}</div>` : ''}
     ${c.owner && c.status === 'open' ? `<div class="btns"><button class="btn soft" id="draw" ${c.count < 3 ? 'disabled' : ''}>${c.count < 3 ? T.needThree : T.drawNow}</button></div>` : ''}
   `, c.status === 'open' ? `<div class="btns" style="margin:0"><button class="btn soft" id="inv">${c.world ? T.share : T.invite}</button><button class="btn ${c.card ? 'soft' : 'red'}" id="letter">${c.card ? T.myLetter : T.write}</button></div>` : '');
   on('[data-pair]', (e, el) => go('pair', +el.dataset.pair));
   on('#letter', () => go('letter', c.id));
   on('#inv', () => go('invite', c.id));
+  on('#queue', async () => { try { await api('POST', `circle/${c.id}/queue`); haptic('success'); toast(T.queuedToast); me = null; show(); } catch (e) { fail(e); } });
+  on('#unqueue', async () => { try { await api('POST', `circle/${c.id}/unqueue`); me = null; show(); } catch (e) { fail(e); } });
   on('#draw', async () => {
     if (!(await confirmBox(T.drawConfirm))) return;
     try { await api('POST', `circle/${c.id}/draw`); haptic('success'); me = null; show(); } catch (e) { fail(e); }
@@ -501,7 +506,7 @@ function santaView(p) {
     <div style="margin-top:10px">${p.items?.length ? itemsHtml(p.items, active) : active ? `<p class="sub">${T.giftEmpty}</p>` : ''}</div>
     ${active ? `<div class="adder"><button data-add="note">${icon('letter', 20)}${T.addNote}</button><button data-add="link">${icon('quest', 20)}${T.addLink}</button><button data-add="file">${icon('video', 20)}${T.addFile}</button></div><div id="drawer"></div>` : ''}
     ${chatBlock(p)}
-    ${active ? `<div class="center"><button class="link" id="drop">${T.drop}</button></div>` : ''}
+    ${active ? `<div class="center"><button class="link" id="rematch">${T.rematchSanta}</button> · <button class="link" id="drop">${T.drop}</button></div>` : ''}
   `, active ? `<button class="btn red" id="wrap" ${p.items?.length ? '' : 'disabled'}>${T.wrap}</button>` : '', true);
   bindChat(p);
   bindLinks();
@@ -539,6 +544,10 @@ function santaView(p) {
       try { santaView(await api('POST', `pair/${p.id}/deliver`, { sign })); haptic('success'); celebrate(); } catch (err) { fail(err); }
     });
   });
+  on('#rematch', async () => {
+    if (!(await confirmBox(T.rematchSantaConfirm))) return;
+    try { await api('POST', `pair/${p.id}/rematch`); haptic('success'); toast(T.queuedToast); home(); } catch (err) { fail(err); }
+  });
   on('#drop', async () => {
     if (!(await confirmBox(T.dropConfirm))) return;
     await api('POST', `pair/${p.id}/drop`).catch(fail);
@@ -575,6 +584,7 @@ function wardView(p) {
       <p class="label">${p.thanks ? T.thanksSent : T.thanks}</p>${p.thanks ? `<p class="letter">${esc(p.thanks)}</p>` : `<textarea class="short" id="ty" maxlength="1500" placeholder="${esc(T.thanksPh)}"></textarea><div class="btns"><button class="btn" id="tyb">${T.thanks}</button></div>`}` : ''}
     ${chatBlock(p)}
     ${opened ? `<div class="center"><button class="link" id="report">${T.report}</button></div>` : ''}
+    ${p.status === 'active' ? `<div class="center"><button class="link" id="rematch">${T.rematchWard}</button></div>` : ''}
   `, '', opened);
   bindChat(p);
   bindLinks();
@@ -582,6 +592,10 @@ function wardView(p) {
   on('#tyb', async () => { try { wardView(await api('POST', `pair/${p.id}/thanks`, { text: $('#ty').value })); haptic('success'); } catch (e) { fail(e); } });
   on('#resend', () => api('POST', `pair/${p.id}/files`).then(() => toast('✓'), fail));
   on('#report', async () => { if (await confirmBox(T.reportConfirm)) api('POST', `pair/${p.id}/report`).then(() => toast(T.reported), fail); });
+  on('#rematch', async () => {
+    if (!(await confirmBox(T.rematchWardConfirm))) return;
+    try { await api('POST', `pair/${p.id}/rematch`); haptic('success'); toast(T.newSantaToast); show(); } catch (err) { fail(err); }
+  });
 }
 
 // Конфетти из ленточек поверх интерфейса
