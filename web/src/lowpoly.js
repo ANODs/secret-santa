@@ -647,7 +647,16 @@ export function icePlaque(text, badge, rand = seeded(7)) {
   const face = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
   face.position.z = 0.078; // с запасом: грани пластины чуть неровные и могут выступать вперёд
   g.add(face);
-  g.traverse((m) => { if (m.isMesh) m.castShadow = false; });
+  // Табличка рисуется поверх сцены, как подпись: не проваливается в ёлки и трости.
+  // Внутри — по порядку: лёд, снег и сосульки, надпись
+  slab.userData.layer = 0;
+  face.userData.layer = 2;
+  g.traverse((m) => {
+    if (!m.isMesh) return;
+    m.castShadow = false;
+    m.material.depthTest = false;
+    if (m.userData.layer == null) m.userData.layer = 1;
+  });
   g.userData.width = W;
   return g;
 }

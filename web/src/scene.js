@@ -255,6 +255,7 @@ export function createScene(canvas, opts = {}) {
     elves: { obj: trees[3], y: 2.7 },
   };
   // Таблички — 3D-льдинки в сцене; висят над предметами и всегда смотрят на зрителя
+  const PLAQUE = 2.2; // масштаб табличек относительно острова
   const plaques = new THREE.Group();
   scene.add(plaques);
   let onPick = () => {};
@@ -464,46 +465,54 @@ export function createScene(canvas, opts = {}) {
     }
 
     // Таблички-льдинки: над предметом, лицом к камере, мягко покачиваются; на дальней стороне острова
-    // и вне общего плана сжимаются и пропадают; при касании подпрыгивают вместе с предметом
+    // и вне общего плана сжимаются и пропадают; при касании подпрыгивают вместе с предметом.
+    // Подъём (чтобы не налезали друг на друга и не уходили за верх экрана) считается как цель
+    // и догоняется плавно — иначе таблички дёргаются между положениями
     const home = shotName === 'home' && !fly && !touring;
+    const list = [];
     for (const sp of Object.values(spots)) {
       const p = sp.el;
       if (!p) continue;
       sp.obj.getWorldPosition(v3);
       if (sp.mid) v3.lerp(sp.mid.getWorldPosition(v3b), 0.5);
-      const target = home ? Math.max(0, Math.min(1, (v3.z + 1.2) / 1.4)) : 0;
-      p.userData.vis += (target - p.userData.vis) * Math.min(1, dt * 6);
+      const want = home ? Math.max(0, Math.min(1, (v3.z + 1.2) / 1.4)) : 0;
+      p.userData.vis += (want - p.userData.vis) * Math.min(1, dt * 6);
       const hopK = sp.hop ? Math.sin(Math.min(1, (performance.now() - sp.hop) / 450) * Math.PI) : 0;
-      p.position.set(v3.x, v3.y + sp.y + Math.sin(t * 1.4 + p.userData.phase) * 0.06 + hopK * 0.35, v3.z);
+      p.userData.base ||= new THREE.Vector3();
+      p.userData.base.set(v3.x, v3.y + sp.y + Math.sin(t * 1.4 + p.userData.phase) * 0.05 + hopK * 0.35, v3.z);
+      p.userData.off ??= 0;
+      p.userData.goal = 0;
       p.quaternion.copy(camera.quaternion);
-      p.rotateZ(Math.sin(t * 0.9 + p.userData.phase) * 0.03);
+      p.rotateZ(Math.sin(t * 0.9 + p.userData.phase) * 0.025);
       const v = p.userData.vis;
-      p.scale.setScalar(Math.max(0.001, v * 1.8 * (1 + hopK * 0.15)));
+      p.scale.setScalar(Math.max(0.001, v * PLAQUE * (1 + hopK * 0.15)));
       p.visible = v > 0.02;
-      // Табличка не уходит за верх экрана: опускаем, пока её верхний край ниже кнопки звука
-      for (let n = 0; n < 40; n++) {
-        v3b.copy(p.position).addScaledVector(camera.up, 0.42 * 0.9 * v).project(camera);
-        if (v3b.y <= topLimit) break;
-        p.position.y -= 0.1;
-      }
+      p.userData.dist = camera.position.distanceTo(p.userData.base);
+      list.push(p);
     }
-    // Разводим налезающие пластины: дальняя поднимается над ближней (сравниваем на экране)
-    const ppu = (pos) => innerHeight / (2 * Math.tan((camera.fov * Math.PI) / 360) * camera.position.distanceTo(pos)) * camera.zoom;
-    const shown = Object.values(spots).map((sp) => sp.el).filter((p) => p && p.userData.vis > 0.3)
-      .map((p) => { const q = p.position.clone().project(camera); return { p, x: (q.x * innerWidth) / 2, y: (q.y * innerHeight) / 2, d: camera.position.distanceTo(p.position) }; })
-      .sort((a, b) => a.d - b.d);
-    for (let i = 1; i < shown.length; i++) {
-      const a = shown[i], k = ppu(a.p.position);
+    const ppu = (d) => (innerHeight / (2 * Math.tan((camera.fov * Math.PI) / 360) * d)) * camera.zoom;
+    const screenY = (p, lift) => v3b.copy(p.userData.base).setY(p.userData.base.y + lift).project(camera);
+    const shown = list.filter((p) => p.userData.vis > 0.3).sort((a, b) => a.userData.dist - b.userData.dist);
+    for (let i = 0; i < shown.length; i++) {
+      const a = shown[i], k = ppu(a.userData.dist), h = 0.42 * PLAQUE;
+      // Дальняя поднимается над ближними, с которыми пересекается на экране
       for (let j = 0; j < i; j++) {
         const b = shown[j];
-        const w = ((a.p.userData.width + b.p.userData.width) / 2) * 1.8 * k, h = 0.42 * 1.8 * k * 1.15;
-        if (Math.abs(a.x - b.x) < w && Math.abs(a.y - b.y) < h) {
-          const lift = (h - (a.y - b.y)) / k;
-          a.p.position.y += lift;
-          a.y += lift * k;
-        }
+        const pa = screenY(a, a.userData.goal), ax = (pa.x * innerWidth) / 2, ay = (pa.y * innerHeight) / 2;
+        const pb = screenY(b, b.userData.goal), bx = (pb.x * innerWidth) / 2, by = (pb.y * innerHeight) / 2;
+        const w = ((a.userData.width + b.userData.width) / 2) * PLAQUE * k, hh = h * k * 1.12;
+        if (Math.abs(ax - bx) < w && Math.abs(ay - by) < hh) a.userData.goal += (hh - (ay - by)) / k;
       }
+      // И не уходит за верх экрана
+      const top = screenY(a, a.userData.goal + h / 2).y;
+      if (top > topLimit) a.userData.goal -= ((top - topLimit) * innerHeight) / 2 / k;
     }
+    // Плавно догоняем цель; дальние рисуем раньше ближних — ближние ложатся сверху
+    list.sort((a, b) => b.userData.dist - a.userData.dist).forEach((p, i) => {
+      p.userData.off += (p.userData.goal - p.userData.off) * Math.min(1, dt * 5);
+      p.position.copy(p.userData.base).setY(p.userData.base.y + p.userData.off);
+      p.traverse((m) => { if (m.isMesh) m.renderOrder = 1000 + i * 4 + m.userData.layer; });
+    });
 
     renderer.render(scene, camera);
   }
