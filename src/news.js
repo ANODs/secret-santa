@@ -14,8 +14,10 @@ export const PROGRESS_EVERY = { group: 6 * HOUR, world: DAY };
 
 // Короткая визитка новичка для анонса: имя, город и пара увлечений. Всю анкету видит только его Санта
 export function intro(about, likes, fallbackName) {
-  const name = (about?.name || fallbackName || '').trim() || '?';
-  const city = (about?.city || '').trim();
+  // Имя и город с заглавной: люди часто пишут их строчными
+  const cap = (x) => x.charAt(0).toLocaleUpperCase('ru') + x.slice(1);
+  const name = cap((about?.name || fallbackName || '').trim()) || '?';
+  const city = cap((about?.city || '').trim());
   const loves = String(likes || about?.likes || '')
     .split(/[,;\n]+/).map((x) => x.trim()).filter(Boolean).slice(0, 2);
   return { name, city, loves };
