@@ -646,6 +646,21 @@ if (!inTelegram && params.get('shot')) {
   throw new Error('shot preview');
 }
 
+// ───── Разрешение боту писать ─────
+// Кто открыл мини-апп по ссылке, не нажав «Старт» у бота, не получит ни напоминаний, ни вопросов Санты.
+// Просим системным окном Telegram; после отказа — не чаще раза в три дня
+const WRITE_KEY = 'santa:write-asked';
+function askWriteAccess() {
+  if (!inTelegram || !tg.requestWriteAccess || tg.initDataUnsafe?.user?.allows_write_to_pm) return;
+  if (!tg.isVersionAtLeast?.('6.9')) return;
+  const asked = store.get(WRITE_KEY);
+  if (asked && Date.now() - asked < 3 * 86400e3) return;
+  store.set(WRITE_KEY, Date.now());
+  tg.requestWriteAccess((granted) => {
+    if (granted) { haptic('success'); toast(T.writeThanks); }
+  });
+}
+
 // ───── Первый вход: пролёт к острову и тур ─────
 const TOUR_KEY = 'santa:tour';
 const markTour = () => {
@@ -686,6 +701,7 @@ async function startTour() {
   document.body.appendChild(box);
   const end = (then) => {
     markTour();
+    setTimeout(askWriteAccess, 600);
     touring = false;
     box.classList.add('gone');
     setTimeout(() => box.remove(), 500);
@@ -719,13 +735,13 @@ async function startTour() {
 // startapp из ссылки t.me/бот?startapp=… или ?go=… из кнопки бота
 const start = tg?.initDataUnsafe?.start_param || params.get('go') || 'home';
 const m = /^([cp])_(\w+)$/.exec(start);
-if (m) { history.push({ name: 'home' }); go(m[1] === 'p' ? 'pair' : 'circle', m[1] === 'p' ? +m[2] : m[2], { replace: true }); }
+if (m) { history.push({ name: 'home' }); go(m[1] === 'p' ? 'pair' : 'circle', m[1] === 'p' ? +m[2] : m[2], { replace: true }); setTimeout(askWriteAccess, 1600); }
 else if (['elves', 'new', 'ideas', 'circles'].includes(start)) { history.push({ name: 'home' }); go(start, null, { replace: true }); }
 else {
   go('home');
   // Первый вход: остров далеко внизу, камера подлетает к нему, затем тур
   tourSeen().then((seen) => {
-    if (seen) return;
+    if (seen) return setTimeout(askWriteAccess, 1600);
     document.body.classList.add('touring');
     scene.intro(5600).then(() => setTimeout(startTour, 300));
   });

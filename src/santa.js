@@ -823,6 +823,16 @@ export class Santa extends DurableObject {
       this.notify(p.ward, NEWS[this.langOfUser(p.ward)].giftWaiting(), this.openButton(p.ward, `p_${p.id}`, 'openGift'));
     }
 
+    // 7. В назначенный день (FILL_REMINDER, по умолчанию 1 декабря) — тем, кто заходил, но не заполнил ни одной анкеты:
+    // сколько осталось до жеребьёвки общей игры. Один раз; пропущенный такт догоняет в течение двух суток
+    const fillAt = Date.parse(this.env.FILL_REMINDER || '');
+    const w = this.world();
+    if (fillAt && now >= fillAt && now - fillAt < 2 * DAY && w.status === 'open' && w.draw_at > now && this.once(`fill:${fillAt}`)) {
+      const left = Math.max(1, Math.round((w.draw_at - now) / DAY));
+      const idle = this.all('SELECT id, lang FROM users WHERE muted = 0 AND id NOT IN (SELECT user FROM members) LIMIT 10000');
+      for (const u of idle) this.notify(u.id, NEWS[u.lang].fillReminder(left, dateText(w.draw_at, u.lang)), this.openButton(u.id, 'c_world', 'write'));
+    }
+
     // 6. Все подарки круга открыты — общее спасибо
     for (const c of this.all("SELECT * FROM circles WHERE status = 'drawn'")) {
       const st = this.one("SELECT COUNT(*) AS n, SUM(status = 'opened') AS o FROM pairs WHERE circle = ?", c.id);
@@ -869,6 +879,8 @@ export class Santa extends DurableObject {
     // Новички в компаниях ждут объявления — проснёмся, когда пройдёт пауза на сбор
     const fresh = this.one("SELECT MAX(m.joined) AS t FROM members m JOIN circles c ON c.id = m.circle WHERE m.announced = 0").t;
     if (fresh) next.push(fresh + JOIN_DEBOUNCE + 1000);
+    const fillAt = Date.parse(this.env.FILL_REMINDER || '');
+    if (fillAt > now) next.push(fillAt);
     await this.ctx.storage.setAlarm(Math.max(now + 1000, Math.min(...next.filter((x) => x > now))));
   }
 }

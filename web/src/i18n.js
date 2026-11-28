@@ -57,6 +57,7 @@ const ru = {
   inviteTitle: 'Позови друзей', inviteSub: 'Вот готовое приглашение — поправь под себя, если хочется, и отправь в чат или лично.',
   inviteText: (name, d) => `Привет! Давай устроим тайного Санту для наших — «${name}». Ничего покупать не нужно: дарим что-то своё — песню, видеопоздравление, смешной комикс, кто во что горазд. Заполни анкету до ${d}, а кто кому дарит, решит жеребьёвка 🎄`,
   inviteLinkNote: 'Друзья получат открытку с этим текстом и кнопкой «Участвовать».', inviteCopy: 'Скопировать', inviteSend: 'Отправить', inviteNext: 'Дальше — моя анкета',
+  writeThanks: 'Спасибо! Буду писать только по делу',
   untilNY: 'до Нового года', happyNY: 'С Новым годом!',
   // Тур первого входа
   t1: 'Добро пожаловать на остров', t1s: 'Здесь Тайный Санта, где подарки делают своими руками: видео с друзьями, песни, квесты. Давай покажу, что тут где.',
@@ -150,6 +151,7 @@ const en = {
   inviteTitle: 'Invite friends', inviteSub: 'Here is a ready invite — tweak it if you like and send it to a chat or in person.',
   inviteText: (name, d) => `Hey! Let’s do a Secret Santa for our crew — “${name}”. No shopping: we each make something of our own — a song, a video greeting, a silly comic, whatever you’re good at. Fill in your profile by ${d}, and the draw will decide who gives to whom 🎄`,
   inviteLinkNote: 'Friends get a card with this text and a Join button.', inviteCopy: 'Copy', inviteSend: 'Send', inviteNext: 'Next — my profile',
+  writeThanks: 'Thanks! I’ll only write when it matters',
   untilNY: 'until New Year', happyNY: 'Happy New Year!',
   t1: 'Welcome to the island', t1s: 'This is a Secret Santa where gifts are handmade: videos with friends, songs, quests. Let me show you around.',
   t2: 'The mailbox', t2s: 'This is where you write to Santa. Tell about yourself — what you love, listen to, how your year went. Your Santa sees only this.',
