@@ -2,7 +2,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { CODES, cleanCard, cleanLink, cleanText, codename as codenameOf, displayName, drawRing, drawWorld, langOf, mediaOf } from './lib.js';
 import { TEXT, date as dateText } from './text.js';
-import { DAY, JOIN_DEBOUNCE, NEWS, PROGRESS_EVERY, digestKey, drawReminder, intro } from './news.js';
+import { DAY, JOIN_DEBOUNCE, NEWS, PROGRESS_EVERY, WORLD_LIVE_LIMIT, digestKey, drawReminder, intro } from './news.js';
 import HTML_RU from './widget.html';
 import HTML_EN from './widget.en.html';
 
@@ -752,7 +752,8 @@ export class Santa extends DurableObject {
   news(now) {
     // 1. Новички. В компании — через минуту-полторы одним сообщением всем остальным; в общей игре — вечерней сводкой
     for (const c of this.all("SELECT * FROM circles WHERE status = 'open'")) {
-      const world = c.id === 'world';
+      // «Большая» общая игра — со сводкой раз в сутки; пока людей немного, она ведёт себя как компания
+      const world = c.id === 'world' && this.one('SELECT COUNT(*) AS n FROM members WHERE circle = ?', c.id).n > WORLD_LIVE_LIMIT;
       // Ждём, пока самый свежий новичок провисит паузу: пришедшие по одной ссылке попадут в одно сообщение
       const fresh = this.all(
         `SELECT m.user, m.about, m.likes, m.joined, u.name FROM members m JOIN users u ON u.id = m.user
@@ -866,7 +867,7 @@ export class Santa extends DurableObject {
     const due = this.one("SELECT MIN(c.gift_by) AS t FROM pairs p JOIN circles c ON c.id = p.circle WHERE p.status = 'active'").t;
     if (due) next.push(due, due - DAY, due - 3 * DAY);
     // Новички в компаниях ждут объявления — проснёмся, когда пройдёт пауза на сбор
-    const fresh = this.one("SELECT MAX(m.joined) AS t FROM members m JOIN circles c ON c.id = m.circle WHERE m.announced = 0 AND c.id != 'world'").t;
+    const fresh = this.one("SELECT MAX(m.joined) AS t FROM members m JOIN circles c ON c.id = m.circle WHERE m.announced = 0").t;
     if (fresh) next.push(fresh + JOIN_DEBOUNCE + 1000);
     await this.ctx.storage.setAlarm(Math.max(now + 1000, Math.min(...next.filter((x) => x > now))));
   }

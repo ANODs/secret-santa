@@ -7,6 +7,8 @@ export const DAY = 86400_000, HOUR = 3600_000;
 export const JOIN_DEBOUNCE = 90_000;
 // Общая игра большая: о новичках там — вечерняя сводка раз в сутки (18:00 по Москве)
 export const WORLD_DIGEST_UTC_HOUR = 15;
+// Пока в общей игре немного людей, о новичках рассказываем сразу, как в компаниях; сводка — только когда станет многолюдно
+export const WORLD_LIVE_LIMIT = 200;
 // Сводка «под ёлкой уже N подарков» не чаще: в компании раз в 6 часов, в общей игре раз в сутки
 export const PROGRESS_EVERY = { group: 6 * HOUR, world: DAY };
 
