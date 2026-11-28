@@ -257,7 +257,14 @@ export function createScene(canvas, opts = {}) {
   // Таблички — 3D-льдинки в сцене; висят над предметами и всегда смотрят на зрителя
   const PLAQUE = 2.2; // масштаб табличек относительно острова
   const plaques = new THREE.Group();
-  scene.add(plaques);
+  // Таблички — в отдельном слое, который рисуется последним: снег и сияние огоньков их не просвечивают,
+  // а сами таблички перекрывают друг друга честно, по глубине. Свет в слое — как в сцене
+  const overlay = new THREE.Scene();
+  overlay.add(plaques);
+  overlay.add(new THREE.HemisphereLight(EVE ? '#8f9bd6' : '#dfeaff', EVE ? '#ffb48a' : '#ffe2c8', EVE ? 1.1 : 1.25));
+  const overlaySun = new THREE.DirectionalLight(EVE ? '#ffd2a0' : '#fff0dc', EVE ? 2.2 : 2.8);
+  overlaySun.position.set(4, 8, 10);
+  overlay.add(overlaySun);
   let onPick = () => {};
   const v3 = new THREE.Vector3(), v3b = new THREE.Vector3(), ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
   async function setHotspots(list) {
@@ -515,6 +522,12 @@ export function createScene(canvas, opts = {}) {
     });
 
     renderer.render(scene, camera);
+    if (plaques.children.length) {
+      renderer.autoClear = false;
+      renderer.clearDepth();
+      renderer.render(overlay, camera);
+      renderer.autoClear = true;
+    }
   }
 
   // Первый кадр — облёт: камера заходит издалека и сверху

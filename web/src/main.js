@@ -6,6 +6,7 @@ import { STR } from './i18n.js';
 import { FORMATS, FORMAT_IDS, GROUPS, icon } from './formats.js';
 import { sfx, sound } from './sound.js';
 import { renderClock } from './candyclock.js';
+import { frost } from './snow.js';
 
 const tg = window.Telegram?.WebApp;
 const params = new URLSearchParams(location.search);
@@ -154,6 +155,7 @@ function sheet(shot, html, cta = '', tall = false) {
   scene.shot(shot, true);
   const backBtn = !inTelegram && history.length ? `<button class="back" data-back>${svg('<path d="M15 18l-6-6 6-6"/>', 20)}</button>` : '';
   app.innerHTML = `${backBtn}<section class="sheet ${tall ? 'tall' : ''}">${html}</section>${cta ? `<div class="cta"><div>${cta}</div></div>` : ''}`;
+  frost(app.querySelector('.sheet'), shot.length * 97 + html.length);
   on('[data-back]', back);
 }
 const loading = () => { app.insertAdjacentHTML('beforeend', '<div class="loader"></div>'); };
@@ -703,6 +705,7 @@ async function startTour() {
     box.classList.remove('in');
     void box.offsetWidth;
     box.classList.add('in');
+    frost(box, 31 + i * 7);
     box.querySelector('#tnext')?.addEventListener('click', () => { i++; render(); });
     box.querySelector('#tskip').addEventListener('click', () => end());
     box.querySelector('#tgo')?.addEventListener('click', () => end(() => {
