@@ -890,6 +890,27 @@ export class Santa extends DurableObject {
       for (const u of idle) this.notify(u.id, NEWS[u.lang].fillReminder(left, dateText(w.draw_at, u.lang)), this.openButton(u.id, 'c_world', 'write'));
     }
 
+    // 9. Ещё одна волна (LAST_CALL, 5 декабря 18:00 по Москве): кто не заполнил анкету — сколько дней осталось;
+    // кто заполнил — Санта гордится и просит позвать самых близких. Один раз; пропущенный такт догоняет в течение суток
+    const lastAt = Date.parse(this.env.LAST_CALL || '');
+    if (lastAt && now >= lastAt && now - lastAt < DAY && w.status === 'open' && w.draw_at > now && this.once(`last:${lastAt}`)) {
+      const left = Math.max(1, Math.round((w.draw_at - now) / DAY));
+      for (const u of this.all('SELECT id, lang FROM users WHERE muted = 0 AND id NOT IN (SELECT user FROM members) LIMIT 10000'))
+        this.notify(u.id, NEWS[u.lang].lastCall(left, dateText(w.draw_at, u.lang)), this.openButton(u.id, 'c_world', 'write'));
+      // Зовём туда, где человек участвует: общая игра в приоритете, иначе его компания (пока она не разыграна)
+      const filled = this.all(
+        `SELECT u.id, u.lang, COALESCE(MAX(CASE WHEN m.circle = 'world' THEN 'world' END), MIN(m.circle)) AS circle
+         FROM users u JOIN members m ON m.user = u.id WHERE u.muted = 0 GROUP BY u.id LIMIT 10000`,
+      );
+      for (const u of filled) {
+        const c = this.circle(u.circle) || w;
+        const N = NEWS[u.lang];
+        const kb = this.shareButton(u.lang, c);
+        kb.inline_keyboard[0][0].text = N.inviteClose;
+        this.notify(u.id, N.proud(c.status === 'open' ? Math.max(1, Math.round((c.draw_at - now) / DAY)) : left), { reply_markup: kb });
+      }
+    }
+
     // 8. Очередь на новую жеребьёвку — на случай, если подопечные освободились без участия очереди (срок, «не успеваю»)
     this.matchQueue();
 
@@ -941,6 +962,8 @@ export class Santa extends DurableObject {
     if (fresh) next.push(fresh + JOIN_DEBOUNCE + 1000);
     const fillAt = Date.parse(this.env.FILL_REMINDER || '');
     if (fillAt > now) next.push(fillAt);
+    const lastAt = Date.parse(this.env.LAST_CALL || '');
+    if (lastAt > now) next.push(lastAt);
     await this.ctx.storage.setAlarm(Math.max(now + 1000, Math.min(...next.filter((x) => x > now))));
   }
 }
