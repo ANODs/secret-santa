@@ -92,3 +92,14 @@ test('вечерняя сводка общей игры — раз в сутки
   assert.equal(digestKey(Date.UTC(2026, 11, 3, 14, 59)), null);
   assert.equal(digestKey(Date.UTC(2026, 11, 3, 15, 1)), 'digest:world:2026-12-03');
 });
+
+import { TEASE, adventDue } from '../src/advent.js';
+
+test('адвент: окошко объявляем в 10:00 по Москве с 6 по 31 декабря', () => {
+  assert.equal(adventDue(Date.UTC(2026, 11, 6, 6, 59)), null);
+  assert.equal(adventDue(Date.UTC(2026, 11, 6, 7, 0)), 6);
+  assert.equal(adventDue(Date.UTC(2026, 11, 5, 12, 0)), null);
+  assert.equal(adventDue(Date.UTC(2026, 11, 31, 20, 59)), 31);
+  assert.equal(adventDue(Date.UTC(2026, 11, 31, 21, 0)), null);
+  for (let d = 6; d <= 31; d++) assert.ok(TEASE.ru[d] && TEASE.en[d], `тизер ${d}`);
+});

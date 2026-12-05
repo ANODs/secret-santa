@@ -3,6 +3,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { CODES, cleanCard, cleanLink, cleanText, codename as codenameOf, displayName, drawRing, drawWorld, langOf, mediaOf } from './lib.js';
 import { TEXT, date as dateText } from './text.js';
 import { DAY, JOIN_DEBOUNCE, NEWS, PROGRESS_EVERY, WORLD_LIVE_LIMIT, digestKey, drawReminder, intro } from './news.js';
+import { ADVENT_TEXT, TEASE, adventDue } from './advent.js';
 import HTML_RU from './widget.html';
 import HTML_EN from './widget.en.html';
 
@@ -896,7 +897,7 @@ export class Santa extends DurableObject {
     if (lastAt && now >= lastAt && now - lastAt < DAY && w.status === 'open' && w.draw_at > now && this.once(`last:${lastAt}`)) {
       const left = Math.max(1, Math.round((w.draw_at - now) / DAY));
       for (const u of this.all('SELECT id, lang FROM users WHERE muted = 0 AND id NOT IN (SELECT user FROM members) LIMIT 10000'))
-        this.notify(u.id, NEWS[u.lang].lastCall(left, dateText(w.draw_at, u.lang)), this.openButton(u.id, 'c_world', 'write'));
+        this.notify(u.id, NEWS[u.lang].lastCall(left, dateText(w.draw_at, u.lang)) + (ADVENT_TEXT[u.lang] || ADVENT_TEXT.ru).ps, this.openButton(u.id, 'c_world', 'write'));
       // Зовём туда, где человек участвует: общая игра в приоритете, иначе его компания (пока она не разыграна)
       const filled = this.all(
         `SELECT u.id, u.lang, COALESCE(MAX(CASE WHEN m.circle = 'world' THEN 'world' END), MIN(m.circle)) AS circle
@@ -907,7 +908,16 @@ export class Santa extends DurableObject {
         const N = NEWS[u.lang];
         const kb = this.shareButton(u.lang, c);
         kb.inline_keyboard[0][0].text = N.inviteClose;
-        this.notify(u.id, N.proud(c.status === 'open' ? Math.max(1, Math.round((c.draw_at - now) / DAY)) : left), { reply_markup: kb });
+        this.notify(u.id, N.proud(c.status === 'open' ? Math.max(1, Math.round((c.draw_at - now) / DAY)) : left) + (ADVENT_TEXT[u.lang] || ADVENT_TEXT.ru).ps, { reply_markup: kb });
+      }
+    }
+
+    // 10. Адвент-календарь: каждое утро в 10:00 по Москве — что за новым окошком, с кнопкой прямо в него
+    const day = adventDue(now);
+    if (day && this.once(`advent:${day}`)) {
+      for (const u of this.all('SELECT id, lang FROM users WHERE muted = 0 LIMIT 10000')) {
+        const A = ADVENT_TEXT[u.lang] || ADVENT_TEXT.ru;
+        this.notify(u.id, A.note(day, (TEASE[u.lang] || TEASE.ru)[day]), { reply_markup: { inline_keyboard: [[{ text: A.open, web_app: { url: `${this.env.WEB_URL}?go=advent_${day}` } }]] } });
       }
     }
 
@@ -964,6 +974,10 @@ export class Santa extends DurableObject {
     if (fillAt > now) next.push(fillAt);
     const lastAt = Date.parse(this.env.LAST_CALL || '');
     if (lastAt > now) next.push(lastAt);
+    // Утреннее окошко адвент-календаря: следующие 07:00 UTC (10:00 по Москве)
+    const morning = new Date(now); morning.setUTCHours(7, 0, 5, 0);
+    if (morning.getTime() <= now) morning.setUTCDate(morning.getUTCDate() + 1);
+    next.push(morning.getTime());
     await this.ctx.storage.setAlarm(Math.max(now + 1000, Math.min(...next.filter((x) => x > now))));
   }
 }

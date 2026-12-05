@@ -658,3 +658,104 @@ export function icePlaque(text, badge, rand = seeded(7)) {
   g.userData.width = W;
   return g;
 }
+
+// Пряничный домик адвент-календаря: печенье, сахарная глазурь по кромке, крыша под снегом,
+// тёплые окошки (по одному на каждую неделю декабря) и венок на двери
+export function adventHouse() {
+  const g = new THREE.Group();
+  const W = 0.66, H = 0.46, D = 0.56, PEAK = 0.32;
+  const cookie = mat(C.biscuit, { roughness: 0.8 }), dark = mat(C.biscuitDark, { roughness: 0.8 });
+  const icing = mat(C.cream, { roughness: 0.5 }), white = mat(C.snow, { roughness: 0.7 });
+  const mound = new THREE.Mesh(jitter(new THREE.IcosahedronGeometry(0.5, 1), 0.07, seeded(41)), white);
+  mound.scale.set(1, 0.22, 0.9);
+  g.add(mound);
+  // Стены одним профилем: прямоугольник с фронтоном
+  const prof = new THREE.Shape();
+  prof.moveTo(-W / 2, 0); prof.lineTo(W / 2, 0); prof.lineTo(W / 2, H); prof.lineTo(0, H + PEAK); prof.lineTo(-W / 2, H); prof.lineTo(-W / 2, 0);
+  const walls = new THREE.Mesh(new THREE.ExtrudeGeometry(prof, { depth: D, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.015, bevelSegments: 1 }), cookie);
+  walls.position.set(0, 0.04, -D / 2);
+  g.add(walls);
+  // Крыша — два пряничных ската, на них толстый снег; по кромке — волна глазури
+  const slope = Math.atan2(PEAK, W / 2), len = Math.hypot(W / 2, PEAK) + 0.1;
+  for (const s of [-1, 1]) {
+    const side = new THREE.Group();
+    side.position.set((s * W) / 4, 0.04 + H + PEAK / 2 + 0.03, 0);
+    side.rotation.z = -s * slope;
+    g.add(side);
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(len, 0.05, D + 0.16), dark);
+    side.add(plate);
+    const snow = new THREE.Mesh(jitter(new RoundedBoxGeometry(len - 0.02, 0.07, D + 0.12, 1, 0.03), 0.012, seeded(43 + s)), white);
+    snow.position.y = 0.055;
+    side.add(snow);
+    for (let i = 0; i < 6; i++) {
+      const drop = new THREE.Mesh(new THREE.IcosahedronGeometry(0.03, 0), icing);
+      drop.position.set(s * (len / 2 - 0.01), -0.03, -D / 2 - 0.05 + (i + 0.5) * ((D + 0.1) / 6));
+      drop.scale.y = 1.4;
+      side.add(drop);
+    }
+  }
+  // Глазурь по фронтону
+  for (const s of [-1, 1]) {
+    const trim = new THREE.Mesh(new THREE.BoxGeometry(Math.hypot(W / 2, PEAK) + 0.02, 0.028, 0.03), icing);
+    trim.position.set((s * W) / 4, 0.04 + H + PEAK / 2, D / 2 + 0.03);
+    trim.rotation.z = -s * slope;
+    g.add(trim);
+  }
+  // Труба со снежной шапкой
+  const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.2, 0.1), mat(C.red, { roughness: 0.6 }));
+  chimney.position.set(0.17, 0.04 + H + PEAK * 0.62, -0.1);
+  const chimCap = new THREE.Mesh(jitter(new THREE.IcosahedronGeometry(0.075, 0), 0.01, seeded(47)), white);
+  chimCap.scale.y = 0.5;
+  chimCap.position.set(0.17, chimney.position.y + 0.11, -0.1);
+  g.add(chimney, chimCap);
+  // Окошки светятся тёплым: два по бокам двери и круглое на фронтоне
+  const glow = new THREE.MeshStandardMaterial({ color: C.glass, emissive: '#ffb347', emissiveIntensity: 1.5, flatShading: true, roughness: 0.3 });
+  const windows = [];
+  const win = (x, y, round = false) => {
+    const pane = new THREE.Mesh(round ? new THREE.CylinderGeometry(0.06, 0.06, 0.02, 10) : new THREE.BoxGeometry(0.12, 0.13, 0.02), glow);
+    if (round) pane.rotation.x = Math.PI / 2;
+    pane.position.set(x, y, D / 2 + 0.012);
+    const frame = new THREE.Mesh(round ? new THREE.TorusGeometry(0.065, 0.014, 4, 10) : new THREE.BoxGeometry(0.15, 0.16, 0.012), icing);
+    frame.position.set(x, y, D / 2 + (round ? 0.022 : 0.006));
+    g.add(frame, pane);
+    if (!round) {
+      for (const [w, h] of [[0.014, 0.13], [0.12, 0.014]]) {
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.012), icing);
+        bar.position.set(x, y, D / 2 + 0.024);
+        g.add(bar);
+      }
+    }
+    windows.push(pane);
+  };
+  win(-0.21, 0.32);
+  win(0.21, 0.32);
+  win(0, 0.04 + H + 0.1, true);
+  // Дверь-арка с венком
+  const doorShape = new THREE.Shape();
+  doorShape.moveTo(-0.075, 0); doorShape.lineTo(0.075, 0); doorShape.lineTo(0.075, 0.17);
+  doorShape.absarc(0, 0.17, 0.075, 0, Math.PI, false); doorShape.lineTo(-0.075, 0);
+  const door = new THREE.Mesh(new THREE.ExtrudeGeometry(doorShape, { depth: 0.02, bevelEnabled: false, curveSegments: 8 }), mat(C.red, { roughness: 0.55 }));
+  door.position.set(0, 0.04, D / 2 + 0.005);
+  g.add(door);
+  const wreath = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.017, 5, 10), mat(C.pine[1]));
+  wreath.position.set(0, 0.21, D / 2 + 0.04);
+  const bow = new THREE.Mesh(new THREE.IcosahedronGeometry(0.018, 0), gloss({ color: C.butter, metalness: 0.5 }));
+  bow.position.set(0, 0.17, D / 2 + 0.06);
+  g.add(wreath, bow);
+  // Леденцы у двери
+  for (const s of [-1, 1]) {
+    const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.34, 6), mat(C.cream));
+    stick.position.set(s * 0.37, 0.2, D / 2 + 0.06);
+    const top = new THREE.Mesh(new THREE.IcosahedronGeometry(0.055, 1), gloss({ color: s < 0 ? C.red : C.mint }));
+    top.scale.z = 0.5;
+    top.position.set(s * 0.37, 0.39, D / 2 + 0.06);
+    g.add(stick, top);
+  }
+  const light = new THREE.PointLight('#ffb35c', 0.4, 0.9, 2);
+  light.position.set(0, 0.3, D / 2 + 0.22);
+  g.add(light);
+  g.userData.windows = windows;
+  g.userData.light = light;
+  g.scale.setScalar(1.3);
+  return shadowy(g);
+}

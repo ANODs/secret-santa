@@ -3,7 +3,7 @@
 // Каждый экран мини-аппа — свой кадр: камера плавно переезжает к нужному предмету, остров доворачивается к зрителю.
 // Строители предметов — в lowpoly.js.
 import * as THREE from 'three';
-import { C, bigTree, cane, cloud, cookieStone, giftBox, gloss, glowSprite, icePlaque, island, lantern, lollipop, mailbox, mat, pine, rock, seeded, snowman } from './lowpoly.js';
+import { C, adventHouse, bigTree, cane, cloud, cookieStone, giftBox, gloss, glowSprite, icePlaque, island, lantern, lollipop, mailbox, mat, pine, rock, seeded, snowman } from './lowpoly.js';
 
 const clay = mat, candy = gloss;
 
@@ -99,9 +99,11 @@ export function createScene(canvas, opts = {}) {
   const trees = [];
   // Перед подарками (углы около π/2) ничего не ставим: там проходит взгляд камеры в кадре распаковки
   [[6.25, 3.05], [2.4, 3.25], [3.35, 2.5], [3.6, 3.2], [4.4, 2.95], [5.2, 3.2], [5.85, 3]].forEach(([a, r], i) => {
-    // Рядом со снеговиком (i = 1) — камень, чтобы его не загораживать; один леденец сзади как карамельный акцент
-    trees[i] = place(i === 1 ? rock(0.16, rand) : i === 4 ? lollipop(1.1, C.red, C.cream) : pine(1.05 + rand() * 0.35, rand, { star: i === 3 }), a, r, rand() * 6);
+    // Между подарками и снеговиком (i = 1) — пряничный домик адвент-календаря; один леденец сзади как карамельный акцент
+    // Камень, что стоял тут раньше, создаётся и выбрасывается: иначе сдвинется случайный ряд и перетасуется весь лес
+    trees[i] = place(i === 1 ? (rock(0.16, rand), adventHouse()) : i === 4 ? lollipop(1.1, C.red, C.cream) : pine(1.05 + rand() * 0.35, rand, { star: i === 3 }), a, r, rand() * 6);
   });
+  trees[1].rotation.y = Math.PI / 2 - 2.4; // домик смотрит дверью к зрителю в своём кадре
   // Лес за гирляндой и по краям: высокие сзади, пониже по бокам — у сцены появляется глубина
   [[3.95, 3.6, 1.55], [4.6, 3.7, 1.9], [5.0, 3.55, 1.35], [5.4, 3.7, 1.7], [3.35, 3.65, 1.2], [6.05, 3.65, 1.05]]
     .forEach(([a, r, h], i) => place(pine(h, rand, { star: i === 2 }), a, r, rand() * 6));
@@ -220,6 +222,7 @@ export function createScene(canvas, opts = {}) {
     ideas: { angle: GA, r: GR, y: 0.9, dist: 5, up: 1.7 },
     how: { angle: Math.PI * 0.82, r: 2.7, y: 0.9, dist: 4.6, up: 1.4 },
     elves: { angle: 2.4, r: 3, y: 0.9, dist: 6, up: 2.4 },
+    advent: { angle: 2.4, r: 3.25, y: 0.7, dist: 4.4, up: 1.1 },
   };
   let shot = SHOTS.home, shotName = 'home', sheet = 0, sheetTarget = 0;
   const cam = { pos: new THREE.Vector3(6, 9, 24), look: new THREE.Vector3(0, 1, 0) };
@@ -253,6 +256,7 @@ export function createScene(canvas, opts = {}) {
     circles: { obj: canes[0], mid: canes[1], y: 2.5 },
     how: { obj: snowy, y: 2 },
     elves: { obj: trees[3], y: 2.7 },
+    advent: { obj: trees[1], y: 1.75 },
   };
   // Таблички — 3D-льдинки в сцене; висят над предметами и всегда смотрят на зрителя
   const PLAQUE = 2.2; // масштаб табличек относительно острова
@@ -391,6 +395,10 @@ export function createScene(canvas, opts = {}) {
       l.userData.light.intensity = (EVE ? 5 : 2.4) * f;
       l.userData.halo.scale.setScalar((EVE ? 1.5 : 0.95) * f);
     });
+    // Окошки пряничного домика дышат тёплым светом
+    const hf = 1 + Math.sin(P ? (t * TAU * 4) / P : t * 1.6) * 0.12;
+    for (const w of trees[1].userData.windows) w.material.emissiveIntensity = 1.5 * hf;
+    trees[1].userData.light.intensity = (EVE ? 0.8 : 0.4) * hf;
     for (const b of garland.children) if (b.userData.phase != null) b.material.emissiveIntensity = 0.8 + Math.sin((P ? (t * TAU * 3) / P : t * 2.2) + b.userData.phase * 1.7) * 0.6;
     // Снег: падает с ветерком; в режиме съёмки — строго за период, чтобы петля была бесшовной
     for (const L of snowLayers) {

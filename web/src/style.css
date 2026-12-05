@@ -295,3 +295,42 @@ body.touring #app { opacity: 0; pointer-events: none; transition: opacity 0.4s; 
 
 /* Снежный покров на верхней кромке панелей (рисуется в snow.js под точную ширину) */
 .snowcap { position: absolute; left: 12px; top: -15px; pointer-events: none; overflow: visible; filter: drop-shadow(0 1px 1.5px rgba(40, 60, 100, 0.12)); }
+
+/* ───── Адвент-календарь ───── */
+.advent { display: grid; grid-template-columns: repeat(4, 1fr); gap: 9px; margin-top: 20px; }
+.win { position: relative; aspect-ratio: 1; border: 0; padding: 0; border-radius: 18px; background: #f6ece0; cursor: pointer; perspective: 500px; box-shadow: inset 0 2px 6px rgba(42, 34, 48, 0.12); }
+.win[data-day="31"] { grid-column: span 2; aspect-ratio: auto; }
+.win .inside { position: absolute; inset: 0; display: grid; place-items: center; font-size: 30px; }
+.win .door { position: absolute; inset: 0; border-radius: 18px; display: grid; place-content: center; text-align: center; color: #fff;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0) 55%), repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.13) 0 7px, rgba(255, 255, 255, 0) 7px 16px), var(--c);
+  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.14), inset 0 2px 0 rgba(255, 255, 255, 0.35), 0 6px 14px -8px rgba(42, 34, 48, 0.5);
+  transform-origin: left center; transition: transform 0.85s cubic-bezier(0.3, 1.3, 0.5, 1), opacity 0.4s; backface-visibility: hidden; }
+.win .door b { font: 900 24px/1 var(--sans); text-shadow: 0 2px 0 rgba(0, 0, 0, 0.15); }
+.win.today .door b { font-size: 28px; }
+.win .door small { display: block; margin-top: 4px; font: 800 9px/1 var(--sans); letter-spacing: 0.14em; text-transform: uppercase; opacity: 0.9; }
+.win.off .door { filter: saturate(0.55) brightness(1.08); opacity: 0.6; }
+.win.off .inside { visibility: hidden; }
+.win.opened .door { transform: rotateY(-112deg); opacity: 0; pointer-events: none; }
+.win.opened::after { content: attr(data-day); position: absolute; left: 9px; top: 7px; font: 900 12px/1 var(--sans); color: var(--muted); }
+.win.opening .door { transform: rotateY(-112deg); }
+.win.today:not(.opened) { animation: winGlow 2.2s ease-in-out infinite; }
+@keyframes winGlow { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 196, 92, 0.0); } 50% { box-shadow: 0 0 0 6px rgba(255, 196, 92, 0.45), 0 0 28px 6px rgba(255, 196, 92, 0.35); } }
+.win:active { transform: scale(0.96); }
+.win.shake { animation: winShake 0.4s; }
+@keyframes winShake { 25% { transform: translateX(-4px) rotate(-2deg); } 75% { transform: translateX(4px) rotate(2deg); } }
+
+.dayhead { display: flex; align-items: center; gap: 14px; margin-bottom: 6px; }
+.dayemoji { width: 64px; height: 64px; flex: none; border-radius: 22px; display: grid; place-items: center; font-size: 34px; background: color-mix(in srgb, var(--c) 18%, #fff); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--c) 30%, transparent); }
+.dayhead .eyebrow { text-align: left; margin: 0; }
+.tracks { margin-top: 18px; }
+.track { display: flex; align-items: center; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--line); }
+.track[data-href] { cursor: pointer; }
+.track:last-child { border-bottom: 0; }
+.track i { width: 26px; font: 900 14px/1 var(--sans); font-style: normal; color: var(--faint); text-align: center; }
+.track .grow { flex: 1; min-width: 0; }
+.track b { display: block; font-weight: 800; font-size: 15px; line-height: 1.25; }
+.track span { color: var(--muted); font-size: 13px; }
+.track svg { color: var(--red); flex: none; }
+.tip { margin-top: 20px; padding: 14px 16px; border-radius: 18px; background: #fff4dc; color: #6b4a14; font-size: 14px; line-height: 1.45; }
+.tip::before { content: '✨ '; }
+.daynav { display: flex; justify-content: space-between; margin-top: 18px; }

@@ -7,6 +7,7 @@ import { FORMATS, FORMAT_IDS, GROUPS, icon } from './formats.js';
 import { sfx, sound } from './sound.js';
 import { renderClock } from './candyclock.js';
 import { frost } from './snow.js';
+import { ADVENT, DAYS, KINDS, adventToday } from './advent.js';
 
 const tg = window.Telegram?.WebApp;
 const params = new URLSearchParams(location.search);
@@ -194,6 +195,7 @@ SCREENS.home = async () => {
     { id: 'letter', label: w.card ? T.myLetter : T.navLetter },
     { id: 'circles', label: T.navCircles, badge: me.circles.length || '' },
     { id: 'how', label: T.navHow },
+    ...(adventToday() >= ADVENT.first && adventToday() <= ADVENT.last + 7 ? [{ id: 'advent', label: T.navAdvent, badge: adventWaiting() || '' }] : []),
     ...(me.orphans ? [{ id: 'elves', label: T.navElves, badge: me.orphans }] : []),
   ]);
 
@@ -645,12 +647,74 @@ SCREENS.idea = async (id) => {
     <ol class="how" style="margin-top:22px">${f.steps.map((s) => `<li><span style="color:var(--ink);font-size:15px">${esc(s)}</span></li>`).join('')}</ol>`);
 };
 
+// ───── Адвент-календарь ─────
+// Окошки с 5 по 31 декабря. Открытые запоминаются на устройстве; не открытые, но уже доступные — бейдж на табличке
+const ADV_KEY = 'advent-opened';
+const advOpened = () => { try { return new Set(JSON.parse(localStorage.getItem(ADV_KEY) || '[]')); } catch { return new Set(); } };
+const advMark = (d) => { try { const s = advOpened(); s.add(d); localStorage.setItem(ADV_KEY, JSON.stringify([...s])); } catch {} };
+// ?advent=12 вне Telegram — посмотреть календарь так, будто сегодня 12 декабря
+const advNow = () => (!inTelegram && params.get('advent') ? +params.get('advent') : adventToday());
+function adventWaiting() {
+  const today = Math.min(advNow(), ADVENT.last), seen = advOpened();
+  let n = 0;
+  for (let d = ADVENT.first; d <= today; d++) if (!seen.has(d)) n++;
+  return n;
+}
+const ADV_COLORS = ['#e5484d', '#5fbf9f', '#f2b84b', '#7fb0e6', '#a58fef', '#ef8a6a'];
+
+SCREENS.advent = async () => {
+  const today = advNow(), seen = advOpened();
+  const cell = (d) => {
+    const open = d <= today, opened = seen.has(d), D = DAYS[lang][d];
+    const cls = ['win', open ? 'on' : 'off', opened ? 'opened' : '', d === today ? 'today' : ''].join(' ');
+    return `<button class="${cls}" data-day="${d}" style="--c:${ADV_COLORS[d % ADV_COLORS.length]}">
+      <span class="inside">${D.emoji}</span>
+      <span class="door"><b>${d}</b>${d === today && !opened ? `<small>${T.adventToday}</small>` : ''}</span>
+    </button>`;
+  };
+  const days = [];
+  for (let d = ADVENT.first; d <= ADVENT.last; d++) days.push(cell(d));
+  sheet('advent', `<h1>${T.advent}</h1><p class="sub">${today > ADVENT.last ? T.adventOver : T.adventLead}</p><div class="advent">${days.join('')}</div>`, '', true);
+  on('[data-day]', (e, el) => {
+    const d = +el.dataset.day;
+    if (d > today) { haptic('error'); el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); toast(T.adventSoon(d)); return; }
+    if (seen.has(d)) return go('day', d);
+    // Первое открытие: дверца распахивается, звенит шкатулка, сыплется конфетти
+    el.classList.add('opening');
+    haptic('medium');
+    sfx('unwrap');
+    advMark(d);
+    if (d === today) setTimeout(celebrate, 250);
+    setTimeout(() => go('day', d), 900);
+  });
+};
+
+SCREENS.day = async (d) => {
+  const today = advNow();
+  if (!DAYS[lang][d] || d > today) return go('advent', null, { replace: true });
+  advMark(d);
+  const D = DAYS[lang][d];
+  const steps = D.steps ? `<ol class="how" style="margin-top:20px">${D.steps.map((x) => `<li><span style="color:var(--ink);font-size:15px">${esc(x)}</span></li>`).join('')}</ol>` : '';
+  const list = D.list ? `<div class="tracks">${D.list.map(([t, sub, url], i) => `<div class="track" ${url ? `data-href="${esc(url)}"` : ''}><i>${i + 1}</i><div class="grow"><b>${esc(t)}</b><span>${esc(sub)}</span></div>${url ? svg('<path d="M8 5v14l11-7z"/>', 18) : ''}</div>`).join('')}</div>` : '';
+  const tip = D.tip ? `<div class="tip">${esc(D.tip)}</div>` : '';
+  const prev = d > ADVENT.first ? `<button class="btn soft small" data-go="${d - 1}">← ${d - 1}</button>` : '<span></span>';
+  const next = d < Math.min(today, ADVENT.last) ? `<button class="btn soft small" data-go="${d + 1}">${d + 1} →</button>` : '<span></span>';
+  sheet('advent', `<div class="dayhead" style="--c:${ADV_COLORS[d % ADV_COLORS.length]}"><div class="dayemoji">${D.emoji}</div><p class="eyebrow">${T.adventDate(d)} · ${KINDS[lang][D.kind]}</p></div>
+    <h1>${esc(D.title)}</h1><p class="sub" style="text-align:left">${esc(D.lead)}</p>${steps}${list}${tip}
+    <div class="daynav">${prev}${next}</div>`,
+    D.link ? `<button class="btn" id="dlink">${esc(D.link[0])}</button>` : `<button class="btn" id="dall">${T.adventAll}</button>`, true);
+  bindLinks();
+  on('#dlink', () => openLink(D.link[1]));
+  on('#dall', () => (history[history.length - 1]?.name === 'advent' ? back() : go('advent', null, { replace: true })));
+  on('[data-go]', (e, el) => go('day', +el.dataset.go, { replace: true }));
+};
+
 // Касание предмета на острове: даём ему подпрыгнуть и только потом везём камеру в раздел
 scene.onPick((id) => {
   if (current?.name !== 'home') return;
   haptic('medium');
   const w = me?.world;
-  const to = { world: ['circle', 'world'], ideas: ['ideas'], circles: ['circles'], how: ['how'], elves: ['elves'], letter: w?.status === 'open' ? ['letter', 'world'] : ['circles'] }[id];
+  const to = { advent: ['advent'], world: ['circle', 'world'], ideas: ['ideas'], circles: ['circles'], how: ['how'], elves: ['elves'], letter: w?.status === 'open' ? ['letter', 'world'] : ['circles'] }[id];
   setTimeout(() => go(...to), 420);
 });
 
@@ -750,6 +814,7 @@ async function startTour() {
 const start = tg?.initDataUnsafe?.start_param || params.get('go') || 'home';
 const m = /^([cp])_(\w+)$/.exec(start);
 if (m) { history.push({ name: 'home' }); go(m[1] === 'p' ? 'pair' : 'circle', m[1] === 'p' ? +m[2] : m[2], { replace: true }); setTimeout(askWriteAccess, 1600); }
+else if (/^advent(_\d+)?$/.test(start)) { history.push({ name: 'home' }); if (start === 'advent') go('advent', null, { replace: true }); else { history.push({ name: 'advent' }); go('day', +start.slice(7), { replace: true }); } }
 else if (['elves', 'new', 'ideas', 'circles'].includes(start)) { history.push({ name: 'home' }); go(start, null, { replace: true }); }
 else {
   go('home');
