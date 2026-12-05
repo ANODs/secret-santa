@@ -29,15 +29,16 @@ export const KINDS = {
 export const DAYS = {
   ru: {
     5: {
-      kind: 'ritual', emoji: '✨', title: 'Зажги первый огонёк',
-      lead: 'С сегодняшнего дня декабрь официально становится праздником. Начнём с самого простого и самого важного — света.',
+      kind: 'idea', emoji: '📸', title: 'Как снять огоньки красиво',
+      lead: 'Гирлянды на телефон обычно выходят пятнами. Пять приёмов, после которых ёлка на фото будет как в кино.',
       steps: [
-        'Достань гирлянду — ту самую, что весь год лежала в коробке. Распутывать её — тоже часть ритуала.',
-        'Повесь её туда, где ты бываешь вечером: на окно, над кроватью, вокруг зеркала.',
-        'Выключи верхний свет и посиди пять минут просто так. Без телефона.',
-        'Загадай, каким должен быть этот декабрь. Не «продуктивным» — а тёплым.',
+        'Снимай в сумерках или выключи верхний свет: пусть светят только огоньки.',
+        'Протри объектив — жирный палец превращает огни в мутные лучи.',
+        'Нажми на экране на самый яркий огонёк и потяни яркость вниз: цвета станут глубже.',
+        'Поставь гирлянду на передний план, а ёлку — подальше: размытые огоньки дадут боке.',
+        'Портретный режим и пара шагов назад — и задний план сам станет волшебным.',
       ],
-      tip: 'Нет гирлянды? Подойдут свечи или ночник. Важен не свет, а момент.',
+      tip: 'Добавь в кадр руку с кружкой или кота — живое фото всегда теплее идеального.',
     },
     6: {
       kind: 'recipe', emoji: '☕', title: 'Густое какао с зефиром',
@@ -322,15 +323,16 @@ export const DAYS = {
   },
   en: {
     5: {
-      kind: 'ritual', emoji: '✨', title: 'Light the first light',
-      lead: 'From today, December officially becomes a holiday. Let’s start with the simplest and most important thing — light.',
+      kind: 'idea', emoji: '📸', title: 'How to shoot the lights',
+      lead: 'Fairy lights usually come out as blobs on a phone. Five tricks to make your tree look cinematic.',
       steps: [
-        'Get out the fairy lights that sat in a box all year. Untangling them is part of the ritual.',
-        'Hang them where you spend your evenings: a window, over the bed, around a mirror.',
-        'Turn off the main light and sit for five minutes. No phone.',
-        'Make a wish for this December. Not “productive” — warm.',
+        'Shoot at dusk or turn off the main light: let only the lights glow.',
+        'Wipe the lens — a greasy fingerprint turns lights into hazy streaks.',
+        'Tap the brightest light on screen and drag the exposure down: colours get deeper.',
+        'Put lights in the foreground and the tree further back: the blurred lights make bokeh.',
+        'Portrait mode and a couple of steps back — the background turns magical by itself.',
       ],
-      tip: 'No fairy lights? Candles or a night lamp will do. It’s about the moment, not the light.',
+      tip: 'Add a hand with a mug or a cat to the frame — a living photo is always warmer than a perfect one.',
     },
     6: {
       kind: 'recipe', emoji: '☕', title: 'Thick cocoa with marshmallows',

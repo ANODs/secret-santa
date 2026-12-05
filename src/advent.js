@@ -2,69 +2,42 @@
 // Само содержимое окошек — в мини-аппе (web/src/advent.js)
 export const ADVENT_FIRST = 6, ADVENT_LAST = 31, ADVENT_MONTH = 11;
 
-export const TEASE = {
+import { TASKS } from '../web/src/tasks.js';
+export const TEASE = Object.fromEntries(Object.entries(TASKS).map(([l, days]) => [l, Object.fromEntries(Object.entries(days).map(([d, t]) => [d, t.tease]))]));
+
+const plural = (n, one, few, many) => {
+  const a = n % 10, b = n % 100;
+  return a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many;
+};
+export const ADVENT_TEXT = {
   ru: {
-    6: 'густое какао с зефиром — такое, что ложка стоит',
-    7: 'мультик из детства на двадцать минут улыбки',
-    8: 'плейлист, под который наряжали ёлку наши родители',
-    9: 'год на одной странице: шесть тёплых вопросов',
-    10: 'вечерняя прогулка за огоньками',
-    11: 'мультфильм про то, как одно доброе дело запускает другое',
-    12: 'имбирные пряники, которые можно повесить на ёлку',
-    13: 'бумажные снежинки, как в школе',
-    14: '«Что такое лето?» — мультик, который поют до сих пор',
-    15: 'сегодня жеребьёвка! И плейлист, чтобы ждать было веселее',
-    16: 'новогодний крокодил: слова, от которых все падают со смеху',
-    17: 'четыре зимние книги под плед',
-    18: 'глинтвейн, который можно всем',
-    19: 'кино, которое каждый декабрь смотрят миллионы',
-    20: 'мультик про снеговика, который нёс письмо Деду Морозу',
-    21: 'самая длинная ночь в году и маленький ритуал при свечах',
-    22: 'музыка без слов для мастерской Санты',
-    23: 'пять тайных добрых дел',
-    24: 'сочельник и самый уютный фильм про важные слова',
-    25: 'неделя до Нового года: как закончить подарок',
-    26: 'печёные яблоки с мёдом и корицей',
-    27: 'новогодняя сказка про НИИ волшебства',
-    28: 'апельсиновая гирлянда, которая светится, как витраж',
-    29: '26 радостей 2026 года',
-    30: 'оливье, как у бабушки, — с парой секретов',
-    31: 'последнее окошко. С Новым годом!',
+    note: (d, t, prev) => `🎄 <b>Окошко №${d}</b>\n\nЗадание дня — ${t}. Пришли фото или запиши кружок до полуночи, а завтра утром все снимки откроются на общей стене.${prev ? `\n\n📸 А ещё открылась вчерашняя стена: ${prev} ${plural(prev, 'фото', 'фото', 'фото')} от участников. Загляни — там очень тепло.` : ''}`,
+    open: 'Открыть окошко', wall: 'Смотреть вчерашнюю стену',
+    ps: '\n\nP.S. На острове появился пряничный домик — это адвент-календарь. Сегодняшнее задание: покажи свою ёлку. Нет ёлки — гирлянду, нет и её — городскую ёлку. Можно фото, а можно кружок — прямо сюда, в чат. Завтра все ёлки откроются на общей стене 🎄',
+    sent: (d) => `📸 Фото легло на стену окошка №${d}. Завтра утром стена откроется — увидишь, что прислали все.`,
+    ask: (d) => `🎥 <b>Окошко №${d}</b>\n\nЗапиши кружок прямо сюда, в этот чат — или пришли фото или видео. Всё, что придёт в ближайший час, ляжет на стену дня.\n\nПодпись к фото тоже попадёт на стену.`,
+    onWall: (d, type) => `${type === 'photo' ? '📸 Фото' : type === 'video' ? '🎬 Видео' : '🎥 Кружок'} на стене окошка №${d}! Завтра утром стена откроется — увидишь всех. Прислать другое — просто отправь ещё раз, оно заменит это.`,
+    tooBig: 'Файл великоват: Telegram даёт боту только до 20 МБ. Попробуй кружок или видео покороче.',
   },
   en: {
-    6: 'thick cocoa with marshmallows — the spoon nearly stands',
-    7: 'a childhood cartoon: twenty minutes of smiling',
-    8: 'the songs our parents decorated the tree to',
-    9: 'the year on one page: six warm questions',
-    10: 'an evening walk for the lights',
-    11: 'a film about how one kindness sparks another',
-    12: 'gingerbread cookies you can hang on the tree',
-    13: 'paper snowflakes, just like at school',
-    14: 'a jazzy Christmas classic from 1965',
-    15: 'draw day! And a playlist to make the wait more fun',
-    16: 'holiday charades: words that make everyone cry with laughter',
-    17: 'four winter books for under a blanket',
-    18: 'mulled wine for everyone',
-    19: 'the film millions watch every December',
-    20: 'the grumpy green classic about where Christmas comes from',
-    21: 'the longest night of the year and a little candlelight ritual',
-    22: 'wordless music for Santa’s workshop',
-    23: 'five secret kindnesses',
-    24: 'Christmas Eve and the cosiest film about saying important things',
-    25: 'a week to New Year: how to finish your gift',
-    26: 'baked apples with honey and cinnamon',
-    27: 'a magical train to the North Pole',
-    28: 'an orange garland that glows like stained glass',
-    29: '26 joys of 2026',
-    30: 'the classic New Year’s Eve salad, with a couple of secrets',
-    31: 'the last window. Happy New Year!',
+    note: (d, t, prev) => `🎄 <b>Window ${d}</b>\n\nToday’s task: ${t}. Send a photo or a video message before midnight — tomorrow morning all the shots open on a shared wall.${prev ? `\n\n📸 Yesterday’s wall is open too: ${prev} ${prev === 1 ? 'photo' : 'photos'} from everyone. Take a look — it’s very warm in there.` : ''}`,
+    open: 'Open the window', wall: 'See yesterday’s wall',
+    ps: '\n\nP.S. A gingerbread house has appeared on the island — it’s an advent calendar. Today’s task: show your tree. No tree — your fairy lights, no lights — the town tree. A photo or a video message right here in the chat. Tomorrow all the trees open on a shared wall 🎄',
+    sent: (d) => `📸 Your photo is on the wall of window ${d}. The wall opens tomorrow morning — you’ll see what everyone sent.`,
+    ask: (d) => `🎥 <b>Window ${d}</b>\n\nRecord a video message right here in this chat — or send a photo or video. Anything that arrives within the hour goes on the day’s wall.\n\nA photo caption goes on the wall too.`,
+    onWall: (d, type) => `${type === 'photo' ? '📸 Photo' : type === 'video' ? '🎬 Video' : '🎥 Video message'} is on the wall of window ${d}! It opens tomorrow morning — you’ll see everyone. Want to swap it? Just send another.`,
+    tooBig: 'That file is a bit big: Telegram only gives bots up to 20 MB. Try a shorter video.',
   },
 };
 
-export const ADVENT_TEXT = {
-  ru: { note: (d, t) => `🎄 <b>Окошко №${d} открыто</b>\n\nСегодня в адвент-календаре — ${t}.`, open: 'Открыть окошко', ps: '\n\nP.S. На острове появился пряничный домик — это адвент-календарь. Каждый день до Нового года в нём открывается новое окошко.' },
-  en: { note: (d, t) => `🎄 <b>Window ${d} is open</b>\n\nToday in the advent calendar: ${t}.`, open: 'Open the window', ps: '\n\nP.S. A gingerbread house has appeared on the island — it’s an advent calendar. A new window opens every day until New Year.' },
-};
+// День декабря 2026 по Москве: 0 — ещё не декабрь 2026, 32 — уже после
+export function adventDay(now) {
+  const msk = new Date(now + 3 * 3600_000);
+  const y = msk.getUTCFullYear(), m = msk.getUTCMonth();
+  if (y < 2026 || (y === 2026 && m < ADVENT_MONTH)) return 0;
+  if (y > 2026) return 32;
+  return msk.getUTCDate();
+}
 
 // Какое окошко пора объявить: день декабря 2026 по Москве, если там уже 10 утра; иначе null
 export function adventDue(now) {

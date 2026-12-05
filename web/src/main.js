@@ -8,6 +8,7 @@ import { sfx, sound } from './sound.js';
 import { renderClock } from './candyclock.js';
 import { frost } from './snow.js';
 import { ADVENT, DAYS, KINDS, adventToday } from './advent.js';
+import { TASKS } from './tasks.js';
 
 const tg = window.Telegram?.WebApp;
 const params = new URLSearchParams(location.search);
@@ -87,6 +88,18 @@ function toast(text) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.remove('on'), 2400);
 }
+// Окошко с полем ввода: подпись к фото. null — передумал, '' — без подписи
+const promptBox = (title) => new Promise((resolve) => {
+  const box = document.createElement('div');
+  box.className = 'promptbox';
+  box.innerHTML = `<div class="pb"><p class="eyebrow" style="text-align:left">${title}</p><textarea maxlength="200" rows="3" placeholder="${T.adventCaptionHint}"></textarea>
+    <div class="btns"><button class="btn soft" data-v="skip">${T.adventNoCaption}</button><button class="btn red" data-v="ok">${T.adventSend}</button></div></div>`;
+  document.body.appendChild(box);
+  const done = (v) => { box.remove(); resolve(v); };
+  box.querySelector('[data-v=skip]').onclick = () => done('');
+  box.querySelector('[data-v=ok]').onclick = () => done(box.querySelector('textarea').value.trim());
+  box.onclick = (e) => { if (e.target === box) done(null); };
+});
 const confirmBox = (text) => new Promise((resolve) => (inTelegram && tg.showConfirm ? tg.showConfirm(text, resolve) : resolve(window.confirm(text))));
 const openLink = (url) => (inTelegram && /^https:\/\/t\.me\//.test(url) ? tg.openTelegramLink(url) : inTelegram ? tg.openLink(url) : window.open(url, '_blank'));
 
@@ -689,24 +702,116 @@ SCREENS.advent = async () => {
   });
 };
 
-SCREENS.day = async (d) => {
-  const today = advNow();
-  if (!DAYS[lang][d] || d > today) return go('advent', null, { replace: true });
-  advMark(d);
-  const D = DAYS[lang][d];
-  const steps = D.steps ? `<ol class="how" style="margin-top:20px">${D.steps.map((x) => `<li><span style="color:var(--ink);font-size:15px">${esc(x)}</span></li>`).join('')}</ol>` : '';
-  const list = D.list ? `<div class="tracks">${D.list.map(([t, sub, url], i) => `<div class="track" ${url ? `data-href="${esc(url)}"` : ''}><i>${i + 1}</i><div class="grow"><b>${esc(t)}</b><span>${esc(sub)}</span></div>${url ? svg('<path d="M8 5v14l11-7z"/>', 18) : ''}</div>`).join('')}</div>` : '';
+// Содержимое «к вечеру»: рецепт, мультик, плейлист — то, что было за окошком с самого начала
+function eveningHtml(D) {
+  const steps = D.steps ? `<ol class="how" style="margin-top:16px">${D.steps.map((x) => `<li><span style="color:var(--ink);font-size:15px">${esc(x)}</span></li>`).join('')}</ol>` : '';
+  const list = D.list ? `<div class="tracks">${D.list.map(([t, sub, url], i) => `<div class="track" ${url ? `data-href="${esc(url)}"` : ''}><i>${i + 1}</i><div class="grow"><b>${esc(t)}</b><span>${esc(sub)}</span></div>${url ? svg('<path d="M8 5v14l11-7z" fill="currentColor"/>', 18) : ''}</div>`).join('')}</div>` : '';
   const tip = D.tip ? `<div class="tip">${esc(D.tip)}</div>` : '';
+  const link = D.link ? `<div class="btns"><button class="btn soft" data-href="${esc(D.link[1])}">${esc(D.link[0])}</button></div>` : '';
+  return `<p class="label">${T.adventEvening} · ${KINDS[lang][D.kind]}</p><h2 class="evening">${D.emoji} ${esc(D.title)}</h2><p class="sub" style="text-align:left">${esc(D.lead)}</p>${steps}${list}${tip}${link}`;
+}
+
+const snapUrl = (s) => `${API}/snap/${s.key}.${s.kind === 'photo' ? 'jpg' : 'mp4'}`;
+// Карточка на стене: фото — прямоугольником, кружок — кругом, видео — с его пропорциями. Видео крутятся без звука, касание — со звуком
+function snapHtml(s, wall = true) {
+  const ratio = s.kind === 'video_note' ? 1 : s.w && s.h ? s.w / s.h : 0.8;
+  const media = s.kind === 'photo'
+    ? `<img src="${snapUrl(s)}" loading="lazy" alt="" data-zoom>`
+    : `<video src="${snapUrl(s)}" muted loop playsinline autoplay preload="metadata" data-sound></video>`;
+  const who = wall ? `<div class="who"><b>${esc(s.name || '🎅')}</b>${s.city ? ` · ${esc(s.city)}` : ''}</div>` : '';
+  const heart = wall ? `<button class="heart ${s.hearted ? 'on' : ''}" data-heart="${s.id}" ${s.mine ? 'disabled' : ''}>♥ <span>${s.hearts || ''}</span></button>` : '';
+  const more = wall && !s.mine ? `<button class="snapmore" data-report="${s.id}" aria-label="report">⋯</button>` : '';
+  return `<figure class="snap ${s.kind}" data-snap="${s.id || ''}"><div class="frame" style="aspect-ratio:${ratio}">${media}</div>
+    ${s.caption ? `<figcaption>${esc(s.caption)}</figcaption>` : ''}<div class="snapfoot">${who}${heart}${more}</div></figure>`;
+}
+
+// Сжимаем фото в телефоне до 1600 px — так оно быстро грузится и в Telegram, и на стене
+async function shrink(file) {
+  const img = await createImageBitmap(file).catch(() => null);
+  if (!img) return file;
+  const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return new Promise((ok) => c.toBlob((b) => ok(b || file), 'image/jpeg', 0.86));
+}
+async function uploadSnap(day, file, caption) {
+  const headers = { 'content-type': 'image/jpeg' };
+  if (inTelegram) headers.authorization = `tma ${tg.initData}`;
+  else if (devId) headers.authorization = `dev ${devId}`;
+  const res = await fetch(`${API}/api/advent/${day}/snap?caption=${encodeURIComponent(caption)}`, { method: 'POST', headers, body: await shrink(file) });
+  const data = await res.json().catch(() => ({ error: 'server' }));
+  if (!res.ok) throw Object.assign(new Error(data.error || 'server'), { code: data.error });
+  return data;
+}
+
+SCREENS.day = async (d) => {
+  const local = advNow();
+  if (!DAYS[lang][d] || d > local) return go('advent', null, { replace: true });
+  advMark(d);
+  const D = DAYS[lang][d], K = TASKS[lang][d];
+  loading();
+  const v = await api('GET', `advent/${d}`).catch(() => null);
+  const canSend = v?.canSend, open = v?.open;
+
+  let task = '';
+  if (canSend) {
+    const mine = v.mine ? `<div class="mine">${snapHtml(v.mine, false)}<p class="sub">${T.adventMine}</p></div>` : '';
+    task = `${mine}<p class="sub wallnote">${v.count ? T.adventSentCount(v.count) : T.adventFirst} ${T.adventOpensTomorrow}</p>`;
+  } else if (open) {
+    task = `<p class="label">${T.adventWall(v.wall.length)}</p>${v.wall.length ? `<div class="wall">${v.wall.map((s) => snapHtml(s)).join('')}</div>` : `<p class="sub">${T.adventWallEmpty}</p>`}`;
+  }
   const prev = d > ADVENT.first ? `<button class="btn soft small" data-go="${d - 1}">← ${d - 1}</button>` : '<span></span>';
-  const next = d < Math.min(today, ADVENT.last) ? `<button class="btn soft small" data-go="${d + 1}">${d + 1} →</button>` : '<span></span>';
-  sheet('advent', `<div class="dayhead" style="--c:${ADV_COLORS[d % ADV_COLORS.length]}"><div class="dayemoji">${D.emoji}</div><p class="eyebrow">${T.adventDate(d)} · ${KINDS[lang][D.kind]}</p></div>
-    <h1>${esc(D.title)}</h1><p class="sub" style="text-align:left">${esc(D.lead)}</p>${steps}${list}${tip}
-    <div class="daynav">${prev}${next}</div>`,
-    D.link ? `<button class="btn" id="dlink">${esc(D.link[0])}</button>` : `<button class="btn" id="dall">${T.adventAll}</button>`, true);
+  const next = d < Math.min(local, ADVENT.last) ? `<button class="btn soft small" data-go="${d + 1}">${d + 1} →</button>` : '<span></span>';
+  const cta = canSend ? `<div class="btns" style="margin:0"><button class="btn red" id="sendPhoto">📸 ${v.mine ? T.adventReplace : T.adventPhoto}</button><button class="btn" id="sendCircle">🎥 ${T.adventCircle}</button></div><input type="file" id="snapFile" accept="image/*" hidden>` : '';
+  sheet('advent', `<div class="dayhead" style="--c:${ADV_COLORS[d % ADV_COLORS.length]}"><div class="dayemoji">${D.emoji}</div><p class="eyebrow">${T.adventDate(d)} · ${T.adventTask}</p></div>
+    <h1>${esc(K.title)}</h1><p class="sub" style="text-align:left">${esc(K.text)}</p>${K.alt ? `<p class="alt">${esc(K.alt)}</p>` : ''}
+    ${task}<div class="evening-box">${eveningHtml(D)}</div><div class="daynav">${prev}${next}</div>`, cta, true);
   bindLinks();
-  on('#dlink', () => openLink(D.link[1]));
-  on('#dall', () => (history[history.length - 1]?.name === 'advent' ? back() : go('advent', null, { replace: true })));
   on('[data-go]', (e, el) => go('day', +el.dataset.go, { replace: true }));
+
+  // Отправка фото: выбор из галереи или камера, подпись — по желанию
+  on('#sendPhoto', () => $('#snapFile').click());
+  $('#snapFile')?.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const caption = await promptBox(T.adventCaption);
+    e.target.value = '';
+    if (caption === null) return;
+    loading();
+    try { await uploadSnap(d, file, caption); haptic('success'); sfx('success'); celebrate(); toast(T.adventSent); show(); }
+    catch (err) { document.querySelector('.loader')?.remove(); if (err.code === 'bot_blocked') askWriteAccess(true); fail(err); }
+  });
+  // Кружок пишется в чате с ботом: бот ждёт его час и кладёт на стену
+  on('#sendCircle', async () => {
+    try { const r = await api('POST', `advent/${d}/await`); openLink(`https://t.me/${r.bot}`); }
+    catch (err) { if (err.code === 'bot_blocked') askWriteAccess(true); fail(err); }
+  });
+
+  // Стена: сердечки, жалобы, звук у видео, фото во весь экран
+  on('[data-heart]', async (e, el) => {
+    try {
+      const r = await api('POST', `snap/${el.dataset.heart}/heart`);
+      el.classList.toggle('on', r.hearted); el.querySelector('span').textContent = r.hearts || '';
+      haptic(r.hearted ? 'medium' : 'light'); if (r.hearted) sfx('pick');
+    } catch (err) { fail(err); }
+  });
+  on('[data-report]', async (e, el) => {
+    if (!(await confirmBox(T.adventReport))) return;
+    api('POST', `snap/${el.dataset.report}/report`).then(() => { el.closest('.snap').remove(); toast(T.reported); }, fail);
+  });
+  on('[data-sound]', (e, el) => {
+    const on = el.muted;
+    app.querySelectorAll('video').forEach((x) => { x.muted = true; });
+    el.muted = !on; if (on) el.play();
+  });
+  on('[data-zoom]', (e, el) => {
+    const box = document.createElement('div');
+    box.className = 'lightbox';
+    box.innerHTML = `<img src="${el.src}" alt="">`;
+    box.onclick = () => box.remove();
+    document.body.appendChild(box);
+  });
 };
 
 // Касание предмета на острове: даём ему подпрыгнуть и только потом везём камеру в раздел
@@ -728,11 +833,11 @@ if (!inTelegram && params.get('shot')) {
 // Кто открыл мини-апп по ссылке, не нажав «Старт» у бота, не получит ни напоминаний, ни вопросов Санты.
 // Просим системным окном Telegram; после отказа — не чаще раза в три дня
 const WRITE_KEY = 'santa:write-asked';
-function askWriteAccess() {
-  if (!inTelegram || !tg.requestWriteAccess || tg.initDataUnsafe?.user?.allows_write_to_pm) return;
+function askWriteAccess(force = false) {
+  if (!inTelegram || !tg.requestWriteAccess || (!force && tg.initDataUnsafe?.user?.allows_write_to_pm)) return;
   if (!tg.isVersionAtLeast?.('6.9')) return;
   const asked = store.get(WRITE_KEY);
-  if (asked && Date.now() - asked < 3 * 86400e3) return;
+  if (!force && asked && Date.now() - asked < 3 * 86400e3) return;
   store.set(WRITE_KEY, Date.now());
   tg.requestWriteAccess((granted) => {
     if (granted) { haptic('success'); toast(T.writeThanks); }

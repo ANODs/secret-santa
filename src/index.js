@@ -30,9 +30,25 @@ export default {
     if (url.pathname.startsWith('/api/')) {
       const user = await userOf(req, env);
       if (!user) return json({ error: 'auth' }, 401);
-      const body = req.method === 'POST' ? await req.json().catch(() => ({})) : null;
+      // Фото для стены адвента приходит сырыми байтами, подпись — в адресе
+      const raw = req.method === 'POST' && /^\/api\/advent\/\d+\/snap$/.test(url.pathname);
+      const body = raw ? { bytes: await req.arrayBuffer(), caption: url.searchParams.get('caption') || '' }
+        : req.method === 'POST' ? await req.json().catch(() => ({})) : null;
       const res = await santa(env).api(user, req.method, url.pathname.slice(5), body);
       return json(res.data, res.status);
+    }
+
+    // Фото со стены адвента: долго кешируем на краю, чтобы не ходить к Telegram за каждым показом
+    const snap = /^\/snap\/([0-9a-f]{24})\.(jpg|mp4)$/.exec(url.pathname);
+    if (req.method === 'GET' && snap) {
+      const cache = caches.default;
+      const hit = await cache.match(req);
+      if (hit) return hit;
+      const file = await santa(env).snapPhoto(snap[1]);
+      if (!file) return new Response('not found', { status: 404, headers: CORS });
+      const res = new Response(file.bytes, { headers: { ...CORS, 'content-type': file.type, 'cache-control': 'public, max-age=2592000, immutable' } });
+      ctx.waitUntil(cache.put(req, res.clone()));
+      return res;
     }
 
     if (req.method === 'POST' && url.pathname === '/tg') {

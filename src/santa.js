@@ -3,7 +3,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { CODES, cleanCard, cleanLink, cleanText, codename as codenameOf, displayName, drawRing, drawWorld, langOf, mediaOf } from './lib.js';
 import { TEXT, date as dateText } from './text.js';
 import { DAY, JOIN_DEBOUNCE, NEWS, PROGRESS_EVERY, WORLD_LIVE_LIMIT, digestKey, drawReminder, intro } from './news.js';
-import { ADVENT_TEXT, TEASE, adventDue } from './advent.js';
+import { ADVENT_TEXT, TEASE, adventDay, adventDue } from './advent.js';
 import HTML_RU from './widget.html';
 import HTML_EN from './widget.en.html';
 
@@ -74,6 +74,9 @@ export class Santa extends DurableObject {
     s('CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)');
     // Очередь на новую жеребьёвку: кто ждёт нового подопечного в круге
     s('CREATE TABLE IF NOT EXISTS queue (circle TEXT NOT NULL, user INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (circle, user))');
+    // Адвент-календарь: фото участников по дням (одно на человека в день) и их сердечки/жалобы
+    s('CREATE TABLE IF NOT EXISTS snaps (id INTEGER PRIMARY KEY AUTOINCREMENT, day INTEGER NOT NULL, user INTEGER NOT NULL, key TEXT NOT NULL UNIQUE, file TEXT NOT NULL, kind TEXT NOT NULL DEFAULT \'photo\', w INTEGER, h INTEGER, caption TEXT, at INTEGER NOT NULL, hearts INTEGER NOT NULL DEFAULT 0, reports INTEGER NOT NULL DEFAULT 0, UNIQUE (day, user))');
+    s('CREATE TABLE IF NOT EXISTS marks (snap INTEGER NOT NULL, user INTEGER NOT NULL, kind TEXT NOT NULL, PRIMARY KEY (snap, user, kind))');
     // Новые колонки: аватарка, анкета «о себе», подписал ли Санта подарок своим именем
     for (const q of ['ALTER TABLE users ADD COLUMN photo TEXT', "ALTER TABLE members ADD COLUMN about TEXT NOT NULL DEFAULT '{}'", 'ALTER TABLE pairs ADD COLUMN signed INTEGER NOT NULL DEFAULT 0',
       // announced = 0: о новичке ещё не рассказали остальным; muted = 1: человек выключил общие рассылки
@@ -179,6 +182,30 @@ export class Santa extends DurableObject {
 
   // ───── API мини-аппа ─────
 
+  // Сегодняшний день адвента; в локальной разработке можно подменить (ADVENT_TODAY в .dev.vars)
+  adventToday() {
+    return this.env.DEV === '1' && this.env.ADVENT_TODAY ? Number(this.env.ADVENT_TODAY) : adventDay(Date.now());
+  }
+
+  // Кладёт снимок или кружок на стену дня; у человека на стене одна работа в день — новая заменяет прежнюю
+  putSnap(me, day, kind, file, w, h, caption) {
+    const key = [...crypto.getRandomValues(new Uint8Array(12))].map((x) => x.toString(16).padStart(2, '0')).join('');
+    const old = this.one('SELECT id FROM snaps WHERE day = ? AND user = ?', day, me);
+    if (old) { this.sql.exec('DELETE FROM marks WHERE snap = ?', old.id); this.sql.exec('DELETE FROM snaps WHERE id = ?', old.id); }
+    this.sql.exec('INSERT INTO snaps (day, user, key, file, kind, w, h, caption, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', day, me, key, file, kind, w || 0, h || 0, cleanText(caption || '', 200), Date.now());
+    return key;
+  }
+
+  // Фото со стены адвента — по секретному ключу, без авторизации (их показывают обычные <img>). Файл берём у Telegram
+  async snapPhoto(key) {
+    const s = this.one('SELECT file, kind FROM snaps WHERE key = ?', String(key));
+    if (!s) return null;
+    const f = await tg(this.env, 'getFile', { file_id: s.file }).catch(() => null);
+    if (!f?.file_path) return null;
+    const res = await fetch(`${this.env.TG_API || 'https://api.telegram.org'}/file/bot${this.env.BOT_TOKEN}/${f.file_path}`);
+    return res.ok ? { bytes: await res.arrayBuffer(), type: s.kind === 'photo' ? 'image/jpeg' : 'video/mp4' } : null;
+  }
+
   async api(tgUser, method, path, body) {
     try {
       const user = this.seen(tgUser);
@@ -194,6 +221,76 @@ export class Santa extends DurableObject {
   async route(user, method, [a, b, c, d], body) {
     const me = user.id, t = TEXT[user.lang];
     await this.wake(5000);
+
+    // ───── Адвент-календарь: задание дня и общая стена ─────
+    // Сегодня фото можно прислать; стена дня открывается назавтра (по Москве). Чужие фото — только на открытой стене
+    if (a === 'advent') {
+      const day = Number(b), today = this.adventToday();
+      if (!(day >= 5 && day <= 31) || day > today) fail(404, 'closed');
+      if (method === 'GET' && !c) {
+        const mine = this.one('SELECT key, kind, caption, w, h FROM snaps WHERE day = ? AND user = ?', day, me);
+        const count = this.one('SELECT COUNT(*) AS n FROM snaps WHERE day = ? AND reports < 3', day).n;
+        const open = day < today;
+        const wall = open ? this.all(
+          `SELECT s.id, s.key, s.kind, s.w, s.h, s.caption, s.hearts, s.user, u.name, m.about,
+             EXISTS (SELECT 1 FROM marks k WHERE k.snap = s.id AND k.user = ? AND k.kind = 'heart') AS hearted
+           FROM snaps s JOIN users u ON u.id = s.user LEFT JOIN members m ON m.user = s.user AND m.circle = 'world'
+           WHERE s.day = ? AND (s.reports < 3 OR s.user = ?) AND NOT EXISTS (SELECT 1 FROM marks k WHERE k.snap = s.id AND k.user = ? AND k.kind = 'report')
+           ORDER BY s.user = ? DESC, s.hearts DESC, s.at DESC LIMIT 300`, me, day, me, me, me,
+        ).map((r) => {
+          const about = parse(r.about, {}) || {};
+          return { id: r.id, key: r.key, kind: r.kind, w: r.w, h: r.h, caption: r.caption || '', hearts: r.hearts, hearted: !!r.hearted, mine: r.user === me, name: (about.name || r.name || '').trim(), city: (about.city || '').trim() };
+        }) : null;
+        return { day, today, canSend: day === today, open, count, mine, wall };
+      }
+      if (method === 'POST' && c === 'snap') {
+        if (day !== today) fail(409, 'closed');
+        const bytes = body.bytes;
+        if (!bytes || bytes.byteLength < 1000 || bytes.byteLength > 8_000_000) fail(400, 'bad_photo');
+        const caption = cleanText(body.caption || '', 200);
+        const form = new FormData();
+        form.append('chat_id', String(me));
+        form.append('photo', new Blob([bytes], { type: 'image/jpeg' }), 'snap.jpg');
+        form.append('caption', (ADVENT_TEXT[user.lang] || ADVENT_TEXT.ru).sent(day));
+        const res = await fetch(`${this.env.TG_API || 'https://api.telegram.org'}/bot${this.env.BOT_TOKEN}/sendPhoto`, { method: 'POST', body: form }).then((r) => r.json()).catch(() => null);
+        if (!res?.ok) fail(res?.error_code === 403 ? 403 : 502, res?.error_code === 403 ? 'bot_blocked' : 'server');
+        const size = res.result.photo.at(-1);
+        return { ok: true, key: this.putSnap(me, day, 'photo', size.file_id, size.width, size.height, caption) };
+      }
+      // «Записать кружок»: бот ждёт кружок, фото или видео в чате и кладёт его на стену дня
+      if (method === 'POST' && c === 'await') {
+        if (day !== today) fail(409, 'closed');
+        this.set(`wall:${me}`, `${day}:${Date.now()}`);
+        await tg(this.env, 'sendMessage', { chat_id: me, text: (ADVENT_TEXT[user.lang] || ADVENT_TEXT.ru).ask(day), parse_mode: 'HTML' }).catch(() => fail(403, 'bot_blocked'));
+        return { ok: true, bot: await this.bot() };
+      }
+      if (method === 'POST' && c === 'delete') {
+        const s = this.one('SELECT id FROM snaps WHERE day = ? AND user = ?', day, me);
+        if (s) { this.sql.exec('DELETE FROM marks WHERE snap = ?', s.id); this.sql.exec('DELETE FROM snaps WHERE id = ?', s.id); }
+        return { ok: true };
+      }
+      fail(404, 'not_found');
+    }
+    if (a === 'snap' && method === 'POST') {
+      const s = this.one('SELECT * FROM snaps WHERE id = ?', Number(b));
+      if (!s) fail(404, 'not_found');
+      if (c === 'heart') {
+        if (s.user === me) fail(400, 'own');
+        const had = this.one("SELECT 1 FROM marks WHERE snap = ? AND user = ? AND kind = 'heart'", s.id, me);
+        if (had) this.sql.exec("DELETE FROM marks WHERE snap = ? AND user = ? AND kind = 'heart'", s.id, me);
+        else this.sql.exec("INSERT INTO marks (snap, user, kind) VALUES (?, ?, 'heart')", s.id, me);
+        this.sql.exec("UPDATE snaps SET hearts = (SELECT COUNT(*) FROM marks WHERE snap = ? AND kind = 'heart') WHERE id = ?", s.id, s.id);
+        return { hearts: this.one('SELECT hearts FROM snaps WHERE id = ?', s.id).hearts, hearted: !had };
+      }
+      // Жалоба прячет фото у пожаловавшегося сразу, а после трёх жалоб — у всех
+      if (c === 'report') {
+        if (this.sql.exec("INSERT OR IGNORE INTO marks (snap, user, kind) VALUES (?, ?, 'report')", s.id, me).rowsWritten) {
+          this.sql.exec('UPDATE snaps SET reports = reports + 1 WHERE id = ?', s.id);
+        }
+        return { ok: true };
+      }
+      fail(404, 'not_found');
+    }
 
     if (method === 'GET' && a === 'me') {
       const world = this.world();
@@ -599,11 +696,41 @@ export class Santa extends DurableObject {
     }
 
     const media = mediaOf(msg);
+    if (media && (await this.toWall(user, msg, media))) return;
     if (media) return this.attach(user, media, msg.caption || '');
 
     if (text && !command) {
       await tg(this.env, 'sendMessage', { chat_id: chat.id, text: t.hello(user.name), parse_mode: 'HTML', ...this.openButton(chat.id, 'home', 'open') });
     }
+  }
+
+  // Кружок, фото или видео на стену адвента: если человек нажал «Записать кружок» в календаре (в течение часа),
+  // или если прислал кружок просто так и не добавляет сейчас файл в подарок
+  async toWall(user, msg, media) {
+    const day = this.adventToday();
+    if (day < 5 || day > 31) return false;
+    const [wd, wat] = (this.get(`wall:${user.id}`) || '').split(':').map(Number);
+    const [, gat] = (this.get(`attach:${user.id}`) || '').split(':').map(Number);
+    const asked = wd === day && Date.now() - wat < 3600_000;
+    const gifting = Date.now() - (gat || 0) < 3600_000;
+    // Без подопечного файлы боту больше некуда класть — значит, это на стену
+    const noGift = !this.one("SELECT 1 FROM pairs WHERE santa = ? AND status = 'active'", user.id);
+    if (!asked && !(media.type === 'video_note' && !gifting) && !noGift) return false;
+    if (!['photo', 'video_note', 'video'].includes(media.type)) return false;
+    const A = ADVENT_TEXT[user.lang] || ADVENT_TEXT.ru;
+    const src = media.type === 'photo' ? msg.photo.at(-1) : msg[media.type];
+    if ((src.file_size || 0) > 19_000_000) {
+      await tg(this.env, 'sendMessage', { chat_id: user.id, text: A.tooBig });
+      return true;
+    }
+    const w = media.type === 'video_note' ? src.length : src.width, h = media.type === 'video_note' ? src.length : src.height;
+    this.putSnap(user.id, day, media.type === 'photo' ? 'photo' : media.type, media.file, w, h, msg.caption || '');
+    this.set(`wall:${user.id}`, null);
+    await tg(this.env, 'sendMessage', {
+      chat_id: user.id, text: A.onWall(day, media.type), reply_parameters: { message_id: msg.message_id },
+      reply_markup: { inline_keyboard: [[{ text: A.open, web_app: { url: `${this.env.WEB_URL}?go=advent_${day}` } }]] },
+    });
+    return true;
   }
 
   // Файл в подарок. Если Санта перед этим нажал «добавить файл», кладём туда; если подопечный один — к нему; иначе спрашиваем
@@ -912,12 +1039,15 @@ export class Santa extends DurableObject {
       }
     }
 
-    // 10. Адвент-календарь: каждое утро в 10:00 по Москве — что за новым окошком, с кнопкой прямо в него
+    // 10. Адвент-календарь: каждое утро в 10:00 по Москве — задание дня и приглашение на вчерашнюю стену
     const day = adventDue(now);
     if (day && this.once(`advent:${day}`)) {
+      const prev = day > 5 ? this.one('SELECT COUNT(*) AS n FROM snaps WHERE day = ? AND reports < 3', day - 1).n : 0;
       for (const u of this.all('SELECT id, lang FROM users WHERE muted = 0 LIMIT 10000')) {
         const A = ADVENT_TEXT[u.lang] || ADVENT_TEXT.ru;
-        this.notify(u.id, A.note(day, (TEASE[u.lang] || TEASE.ru)[day]), { reply_markup: { inline_keyboard: [[{ text: A.open, web_app: { url: `${this.env.WEB_URL}?go=advent_${day}` } }]] } });
+        const kb = [[{ text: A.open, web_app: { url: `${this.env.WEB_URL}?go=advent_${day}` } }]];
+        if (prev) kb.push([{ text: A.wall, web_app: { url: `${this.env.WEB_URL}?go=advent_${day - 1}` } }]);
+        this.notify(u.id, A.note(day, (TEASE[u.lang] || TEASE.ru)[day], prev), { reply_markup: { inline_keyboard: kb } });
       }
     }
 
