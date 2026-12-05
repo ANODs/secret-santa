@@ -3,7 +3,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { CODES, cleanCard, cleanLink, cleanText, codename as codenameOf, displayName, drawRing, drawWorld, langOf, mediaOf } from './lib.js';
 import { TEXT, date as dateText } from './text.js';
 import { DAY, JOIN_DEBOUNCE, NEWS, PROGRESS_EVERY, WORLD_LIVE_LIMIT, digestKey, drawReminder, intro } from './news.js';
-import { ADVENT_TEXT, TEASE, adventDay, adventDue } from './advent.js';
+import { ADVENT_TEXT, TASK_DAYS, TEASE, adventDay, adventDue } from './advent.js';
 import HTML_RU from './widget.html';
 import HTML_EN from './widget.en.html';
 
@@ -241,10 +241,11 @@ export class Santa extends DurableObject {
           const about = parse(r.about, {}) || {};
           return { id: r.id, key: r.key, kind: r.kind, w: r.w, h: r.h, caption: r.caption || '', hearts: r.hearts, hearted: !!r.hearted, mine: r.user === me, name: (about.name || r.name || '').trim(), city: (about.city || '').trim() };
         }) : null;
-        return { day, today, canSend: day === today, open, count, mine, wall };
+        const task = TASK_DAYS.includes(day);
+        return { day, today, task, canSend: task && day === today, open: task && open, count, mine, wall: task ? wall : null };
       }
       if (method === 'POST' && c === 'snap') {
-        if (day !== today) fail(409, 'closed');
+        if (day !== today || !TASK_DAYS.includes(day)) fail(409, 'closed');
         const bytes = body.bytes;
         if (!bytes || bytes.byteLength < 1000 || bytes.byteLength > 8_000_000) fail(400, 'bad_photo');
         const caption = cleanText(body.caption || '', 200);
@@ -259,7 +260,7 @@ export class Santa extends DurableObject {
       }
       // «Записать кружок»: бот ждёт кружок, фото или видео в чате и кладёт его на стену дня
       if (method === 'POST' && c === 'await') {
-        if (day !== today) fail(409, 'closed');
+        if (day !== today || !TASK_DAYS.includes(day)) fail(409, 'closed');
         this.set(`wall:${me}`, `${day}:${Date.now()}`);
         await tg(this.env, 'sendMessage', { chat_id: me, text: (ADVENT_TEXT[user.lang] || ADVENT_TEXT.ru).ask(day), parse_mode: 'HTML' }).catch(() => fail(403, 'bot_blocked'));
         return { ok: true, bot: await this.bot() };
@@ -708,7 +709,7 @@ export class Santa extends DurableObject {
   // или если прислал кружок просто так и не добавляет сейчас файл в подарок
   async toWall(user, msg, media) {
     const day = this.adventToday();
-    if (day < 5 || day > 31) return false;
+    if (!TASK_DAYS.includes(day)) return false;
     const [wd, wat] = (this.get(`wall:${user.id}`) || '').split(':').map(Number);
     const [, gat] = (this.get(`attach:${user.id}`) || '').split(':').map(Number);
     const asked = wd === day && Date.now() - wat < 3600_000;
@@ -1042,12 +1043,12 @@ export class Santa extends DurableObject {
     // 10. Адвент-календарь: каждое утро в 10:00 по Москве — задание дня и приглашение на вчерашнюю стену
     const day = adventDue(now);
     if (day && this.once(`advent:${day}`)) {
-      const prev = day > 5 ? this.one('SELECT COUNT(*) AS n FROM snaps WHERE day = ? AND reports < 3', day - 1).n : 0;
+      const prev = TASK_DAYS.includes(day - 1) ? this.one('SELECT COUNT(*) AS n FROM snaps WHERE day = ? AND reports < 3', day - 1).n : 0;
       for (const u of this.all('SELECT id, lang FROM users WHERE muted = 0 LIMIT 10000')) {
         const A = ADVENT_TEXT[u.lang] || ADVENT_TEXT.ru;
         const kb = [[{ text: A.open, web_app: { url: `${this.env.WEB_URL}?go=advent_${day}` } }]];
         if (prev) kb.push([{ text: A.wall, web_app: { url: `${this.env.WEB_URL}?go=advent_${day - 1}` } }]);
-        this.notify(u.id, A.note(day, (TEASE[u.lang] || TEASE.ru)[day], prev), { reply_markup: { inline_keyboard: kb } });
+        this.notify(u.id, A.note(day, (TEASE[u.lang] || TEASE.ru)[day], prev, TASK_DAYS.includes(day)), { reply_markup: { inline_keyboard: kb } });
       }
     }
 

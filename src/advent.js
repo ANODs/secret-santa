@@ -2,8 +2,7 @@
 // Само содержимое окошек — в мини-аппе (web/src/advent.js)
 export const ADVENT_FIRST = 6, ADVENT_LAST = 31, ADVENT_MONTH = 11;
 
-import { TASKS } from '../web/src/tasks.js';
-export const TEASE = Object.fromEntries(Object.entries(TASKS).map(([l, days]) => [l, Object.fromEntries(Object.entries(days).map(([d, t]) => [d, t.tease]))]));
+export { TEASE, TASK_DAYS } from '../web/src/tasks.js';
 
 const plural = (n, one, few, many) => {
   const a = n % 10, b = n % 100;
@@ -11,7 +10,7 @@ const plural = (n, one, few, many) => {
 };
 export const ADVENT_TEXT = {
   ru: {
-    note: (d, t, prev) => `🎄 <b>Окошко №${d}</b>\n\nЗадание дня — ${t}. Пришли фото или запиши кружок до полуночи, а завтра утром все снимки откроются на общей стене.${prev ? `\n\n📸 А ещё открылась вчерашняя стена: ${prev} ${plural(prev, 'фото', 'фото', 'фото')} от участников. Загляни — там очень тепло.` : ''}`,
+    note: (d, t, prev, task) => `🎄 <b>Окошко №${d}</b>\n\n${task ? `Задание дня — ${t}. Пришли фото или запиши кружок до полуночи, а завтра утром все снимки откроются на общей стене.` : `Сегодня за окошком — ${t}.`}${prev ? `\n\n📸 А ещё открылась вчерашняя стена: ${prev} ${plural(prev, 'фото', 'фото', 'фото')} от участников. Загляни — там очень тепло.` : ''}`,
     open: 'Открыть окошко', wall: 'Смотреть вчерашнюю стену',
     ps: '\n\nP.S. На острове появился пряничный домик — это адвент-календарь. Сегодняшнее задание: покажи свою ёлку. Нет ёлки — гирлянду, нет и её — городскую ёлку. Можно фото, а можно кружок — прямо сюда, в чат. Завтра все ёлки откроются на общей стене 🎄',
     sent: (d) => `📸 Фото легло на стену окошка №${d}. Завтра утром стена откроется — увидишь, что прислали все.`,
@@ -20,7 +19,7 @@ export const ADVENT_TEXT = {
     tooBig: 'Файл великоват: Telegram даёт боту только до 20 МБ. Попробуй кружок или видео покороче.',
   },
   en: {
-    note: (d, t, prev) => `🎄 <b>Window ${d}</b>\n\nToday’s task: ${t}. Send a photo or a video message before midnight — tomorrow morning all the shots open on a shared wall.${prev ? `\n\n📸 Yesterday’s wall is open too: ${prev} ${prev === 1 ? 'photo' : 'photos'} from everyone. Take a look — it’s very warm in there.` : ''}`,
+    note: (d, t, prev, task) => `🎄 <b>Window ${d}</b>\n\n${task ? `Today’s task: ${t}. Send a photo or a video message before midnight — tomorrow morning all the shots open on a shared wall.` : `Behind today’s window: ${t}.`}${prev ? `\n\n📸 Yesterday’s wall is open too: ${prev} ${prev === 1 ? 'photo' : 'photos'} from everyone. Take a look — it’s very warm in there.` : ''}`,
     open: 'Open the window', wall: 'See yesterday’s wall',
     ps: '\n\nP.S. A gingerbread house has appeared on the island — it’s an advent calendar. Today’s task: show your tree. No tree — your fairy lights, no lights — the town tree. A photo or a video message right here in the chat. Tomorrow all the trees open on a shared wall 🎄',
     sent: (d) => `📸 Your photo is on the wall of window ${d}. The wall opens tomorrow morning — you’ll see what everyone sent.`,

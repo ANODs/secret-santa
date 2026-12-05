@@ -7,8 +7,7 @@ import { FORMATS, FORMAT_IDS, GROUPS, icon } from './formats.js';
 import { sfx, sound } from './sound.js';
 import { renderClock } from './candyclock.js';
 import { frost } from './snow.js';
-import { ADVENT, DAYS, KINDS, adventToday } from './advent.js';
-import { TASKS } from './tasks.js';
+import { ADVENT, DAYS, KINDS, STEPS_LABEL, adventToday, isTask } from './advent.js';
 
 const tg = window.Telegram?.WebApp;
 const params = new URLSearchParams(location.search);
@@ -678,11 +677,11 @@ const ADV_COLORS = ['#e5484d', '#5fbf9f', '#f2b84b', '#7fb0e6', '#a58fef', '#ef8
 SCREENS.advent = async () => {
   const today = advNow(), seen = advOpened();
   const cell = (d) => {
-    const open = d <= today, opened = seen.has(d), D = DAYS[lang][d];
+    const open = d <= today, opened = open && seen.has(d), D = DAYS[lang][d];
     const cls = ['win', open ? 'on' : 'off', opened ? 'opened' : '', d === today ? 'today' : ''].join(' ');
     return `<button class="${cls}" data-day="${d}" style="--c:${ADV_COLORS[d % ADV_COLORS.length]}">
       <span class="inside">${D.emoji}</span>
-      <span class="door"><b>${d}</b>${d === today && !opened ? `<small>${T.adventToday}</small>` : ''}</span>
+      <span class="door"><b>${d}</b>${d === today && !opened ? `<small>${T.adventToday}</small>` : ''}${isTask(d) ? '<em>📸</em>' : ''}</span>
     </button>`;
   };
   const days = [];
@@ -692,6 +691,7 @@ SCREENS.advent = async () => {
     const d = +el.dataset.day;
     if (d > today) { haptic('error'); el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); toast(T.adventSoon(d)); return; }
     if (seen.has(d)) return go('day', d);
+
     // Первое открытие: дверца распахивается, звенит шкатулка, сыплется конфетти
     el.classList.add('opening');
     haptic('medium');
@@ -702,13 +702,13 @@ SCREENS.advent = async () => {
   });
 };
 
-// Содержимое «к вечеру»: рецепт, мультик, плейлист — то, что было за окошком с самого начала
-function eveningHtml(D) {
-  const steps = D.steps ? `<ol class="how" style="margin-top:16px">${D.steps.map((x) => `<li><span style="color:var(--ink);font-size:15px">${esc(x)}</span></li>`).join('')}</ol>` : '';
+// Тело окошка: шаги (у заданий — как снять), плейлист, совет и ссылка
+function dayBodyHtml(D) {
+  const label = STEPS_LABEL[lang][D.kind];
+  const steps = D.steps ? `${label ? `<p class="label">${label}</p>` : ''}<ol class="how" style="margin-top:${label ? 0 : 16}px">${D.steps.map((x) => `<li><span style="color:var(--ink);font-size:15px">${esc(x)}</span></li>`).join('')}</ol>` : '';
   const list = D.list ? `<div class="tracks">${D.list.map(([t, sub, url], i) => `<div class="track" ${url ? `data-href="${esc(url)}"` : ''}><i>${i + 1}</i><div class="grow"><b>${esc(t)}</b><span>${esc(sub)}</span></div>${url ? svg('<path d="M8 5v14l11-7z" fill="currentColor"/>', 18) : ''}</div>`).join('')}</div>` : '';
   const tip = D.tip ? `<div class="tip">${esc(D.tip)}</div>` : '';
-  const link = D.link ? `<div class="btns"><button class="btn soft" data-href="${esc(D.link[1])}">${esc(D.link[0])}</button></div>` : '';
-  return `<p class="label">${T.adventEvening} · ${KINDS[lang][D.kind]}</p><h2 class="evening">${D.emoji} ${esc(D.title)}</h2><p class="sub" style="text-align:left">${esc(D.lead)}</p>${steps}${list}${tip}${link}`;
+  return `${steps}${list}${tip}`;
 }
 
 const snapUrl = (s) => `${API}/snap/${s.key}.${s.kind === 'photo' ? 'jpg' : 'mp4'}`;
@@ -749,24 +749,30 @@ SCREENS.day = async (d) => {
   const local = advNow();
   if (!DAYS[lang][d] || d > local) return go('advent', null, { replace: true });
   advMark(d);
-  const D = DAYS[lang][d], K = TASKS[lang][d];
-  loading();
-  const v = await api('GET', `advent/${d}`).catch(() => null);
-  const canSend = v?.canSend, open = v?.open;
+  const D = DAYS[lang][d], task = isTask(d);
+  let v = null;
+  if (task) { loading(); v = await api('GET', `advent/${d}`).catch(() => null); }
+  const canSend = v?.canSend;
 
-  let task = '';
+  let wall = '';
   if (canSend) {
     const mine = v.mine ? `<div class="mine">${snapHtml(v.mine, false)}<p class="sub">${T.adventMine}</p></div>` : '';
-    task = `${mine}<p class="sub wallnote">${v.count ? T.adventSentCount(v.count) : T.adventFirst} ${T.adventOpensTomorrow}</p>`;
-  } else if (open) {
-    task = `<p class="label">${T.adventWall(v.wall.length)}</p>${v.wall.length ? `<div class="wall">${v.wall.map((s) => snapHtml(s)).join('')}</div>` : `<p class="sub">${T.adventWallEmpty}</p>`}`;
+    wall = `${mine}<p class="sub wallnote">${v.count ? T.adventSentCount(v.count) : T.adventFirst} ${T.adventOpensTomorrow}</p>`;
+  } else if (v?.open) {
+    wall = `<p class="label">${T.adventWall(v.wall.length)}</p>${v.wall.length ? `<div class="wall">${v.wall.map((s) => snapHtml(s)).join('')}</div>` : `<p class="sub">${T.adventWallEmpty}</p>`}`;
+  } else if (task && v) {
+    wall = `<p class="sub wallnote">${T.adventTooLate}</p>`;
   }
   const prev = d > ADVENT.first ? `<button class="btn soft small" data-go="${d - 1}">← ${d - 1}</button>` : '<span></span>';
   const next = d < Math.min(local, ADVENT.last) ? `<button class="btn soft small" data-go="${d + 1}">${d + 1} →</button>` : '<span></span>';
-  const cta = canSend ? `<div class="btns" style="margin:0"><button class="btn red" id="sendPhoto">📸 ${v.mine ? T.adventReplace : T.adventPhoto}</button><button class="btn" id="sendCircle">🎥 ${T.adventCircle}</button></div><input type="file" id="snapFile" accept="image/*" hidden>` : '';
-  sheet('advent', `<div class="dayhead" style="--c:${ADV_COLORS[d % ADV_COLORS.length]}"><div class="dayemoji">${D.emoji}</div><p class="eyebrow">${T.adventDate(d)} · ${T.adventTask}</p></div>
-    <h1>${esc(K.title)}</h1><p class="sub" style="text-align:left">${esc(K.text)}</p>${K.alt ? `<p class="alt">${esc(K.alt)}</p>` : ''}
-    ${task}<div class="evening-box">${eveningHtml(D)}</div><div class="daynav">${prev}${next}</div>`, cta, true);
+  const cta = canSend
+    ? `<div class="btns" style="margin:0"><button class="btn red" id="sendPhoto">📸 ${v.mine ? T.adventReplace : T.adventPhoto}</button><button class="btn" id="sendCircle">🎥 ${T.adventCircle}</button></div><input type="file" id="snapFile" accept="image/*" hidden>`
+    : D.link ? `<button class="btn" id="dlink">${esc(D.link[0])}</button>` : '';
+  // У задания стена идёт сразу под условием, а подсказки «как снять» — ниже; у остального — просто содержимое
+  sheet('advent', `<div class="dayhead" style="--c:${ADV_COLORS[d % ADV_COLORS.length]}"><div class="dayemoji">${D.emoji}</div><p class="eyebrow">${T.adventDate(d)} · ${KINDS[lang][D.kind]}</p></div>
+    <h1>${esc(D.title)}</h1><p class="sub" style="text-align:left">${esc(D.lead)}</p>${D.alt ? `<p class="alt">${esc(D.alt)}</p>` : ''}
+    ${task && v?.open ? wall + dayBodyHtml(D) : dayBodyHtml(D) + wall}<div class="daynav">${prev}${next}</div>`, cta, true);
+  on('#dlink', () => openLink(D.link[1]));
   bindLinks();
   on('[data-go]', (e, el) => go('day', +el.dataset.go, { replace: true }));
 
