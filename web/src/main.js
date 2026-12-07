@@ -205,7 +205,8 @@ SCREENS.home = async () => {
     { id: 'world', label: T.navWorld },
     { id: 'ideas', label: T.navIdeas },
     { id: 'letter', label: w.card ? T.myLetter : T.navLetter },
-    { id: 'circles', label: T.navCircles, badge: me.circles.length || '' },
+    // Компаний больше нет; табличка остаётся, только пока идут подарки в уже разыгранных
+    ...(me.circles.length ? [{ id: 'circles', label: T.navCircles, badge: me.circles.length }] : []),
     { id: 'how', label: T.navHow },
     ...(adventToday() >= ADVENT.first && adventToday() <= ADVENT.last + 7 ? [{ id: 'advent', label: T.navAdvent, badge: adventWaiting() || '' }] : []),
     ...(me.orphans ? [{ id: 'elves', label: T.navElves, badge: me.orphans }] : []),
@@ -379,8 +380,9 @@ SCREENS.invite = async (id) => {
 
 SCREENS.circles = async () => {
   me ||= await api('GET', 'me');
+  if (!me.circles.length) return go('circle', 'world', { replace: true });
   const rows = [me.world, ...me.circles].filter((c) => c.card || !c.world).map((c) => `<div class="row" data-circle="${c.id}">${dot(c.world ? 3 : c.id.charCodeAt(0), c.world ? '' : [...c.name][0])}<div class="grow"><b>${esc(c.world ? T.world : c.name)}</b><span>${T.people(c.count)}${c.owner ? ` · ${T.owner}` : ''}</span></div>${chev}</div>`).join('');
-  sheet('circle', `<h1>${T.circles}</h1><p class="sub">${T.circlesSub}</p><div style="margin-top:14px">${rows}</div>`, `<button class="btn red" data-go="new">${T.newCircle}</button>`);
+  sheet('circle', `<h1>${T.circles}</h1><div style="margin-top:14px">${rows}</div>`);
   on('[data-circle]', (e, el) => go('circle', el.dataset.circle));
   on('[data-go]', (e, el) => go(el.dataset.go));
 };
@@ -416,30 +418,9 @@ SCREENS.circle = async (id) => {
   });
 };
 
-SCREENS.new = async () => {
-  const pad = (n) => String(n).padStart(2, '0');
-  const local = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  const draw = new Date(Date.now() + 7 * 86400e3);
-  draw.setHours(20, 0, 0, 0);
-  let gift = new Date(new Date().getFullYear(), 11, 30, 20, 0);
-  if (gift - draw < 3 * 86400e3) gift = new Date(draw.getTime() + 7 * 86400e3);
-  sheet('circle', `<h1>${T.newCircle}</h1>
-    <label class="field"><span>${T.circleName}</span><input type="text" id="name" maxlength="48" placeholder="${esc(T.circleNamePh)}"></label>
-    <label class="field"><span>${T.drawAt}</span><input type="datetime-local" id="draw" value="${local(draw)}"></label>
-    <label class="field"><span>${T.giftAt}</span><input type="datetime-local" id="gift" value="${local(gift)}"></label>`,
-  `<button class="btn red" id="create">${T.create}</button>`);
-  on('#create', async (e, el) => {
-    el.disabled = true;
-    try {
-      const { id } = await api('POST', 'circle', { name: $('#name').value, draw_at: new Date($('#draw').value).getTime(), gift_by: new Date($('#gift').value).getTime() });
-      haptic('success');
-      me = null;
-      go('invite', id, { replace: true });
-    } catch (err) { el.disabled = false; fail(err); }
-  });
-};
+// Новых компаний не бывает: старые ссылки «создать» ведут в общую игру
+SCREENS.new = async () => go('circle', 'world', { replace: true });
 
-// ───── Пара ─────
 SCREENS.pair = async (id) => {
   loading();
   const p = await api('GET', `pair/${id}`);
@@ -708,7 +689,9 @@ function dayBodyHtml(D) {
   const steps = D.steps ? `${label ? `<p class="label">${label}</p>` : ''}<ol class="how" style="margin-top:${label ? 0 : 16}px">${D.steps.map((x) => `<li><span style="color:var(--ink);font-size:15px">${esc(x)}</span></li>`).join('')}</ol>` : '';
   const list = D.list ? `<div class="tracks">${D.list.map(([t, sub, url], i) => `<div class="track" ${url ? `data-href="${esc(url)}"` : ''}><i>${i + 1}</i><div class="grow"><b>${esc(t)}</b><span>${esc(sub)}</span></div>${url ? svg('<path d="M8 5v14l11-7z" fill="currentColor"/>', 18) : ''}</div>`).join('')}</div>` : '';
   const tip = D.tip ? `<div class="tip">${esc(D.tip)}</div>` : '';
-  return `${steps}${list}${tip}`;
+  // Что пригодится — поиск на Wildberries по точному названию
+  const shop = D.shop ? `<p class="label">${T.adventShop}</p><div class="shop">${D.shop.map((q) => `<button class="chip-wb" data-href="https://www.wildberries.ru/catalog/0/search.aspx?search=${encodeURIComponent(q)}">🛍 ${esc(q)}</button>`).join('')}</div>` : '';
+  return `${steps}${list}${tip}${shop}`;
 }
 
 const snapUrl = (s) => `${API}/snap/${s.key}.${s.kind === 'photo' ? 'jpg' : 'mp4'}`;
@@ -878,7 +861,7 @@ async function startTour() {
     { shot: 'letter', title: T.t2, text: T.t2s },
     { shot: 'home', title: T.t3, text: T.t3s(w ? date(w.draw_at) : '') },
     { shot: 'ideas', title: T.t4, text: T.t4s(w ? date(w.gift_by) : '') },
-    { shot: 'circle', title: T.t5, text: T.t5s },
+    { shot: 'advent', title: T.t5, text: T.t5s },
     { shot: 'how', title: T.t6, text: T.t6s },
     { shot: 'home', title: T.t7, text: T.t7s, last: true },
   ];

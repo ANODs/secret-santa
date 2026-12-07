@@ -364,3 +364,7 @@ h2.evening { font: 800 20px/1.25 var(--sans); margin: 0 0 8px; }
 .promptbox .pb { width: 100%; max-width: 460px; margin: 0 auto; background: var(--paper); border-radius: 26px 26px 0 0; padding: 20px 16px calc(16px + env(safe-area-inset-bottom)); }
 .promptbox textarea { width: 100%; box-sizing: border-box; border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; font: 500 15px/1.4 var(--sans); background: #fff; resize: none; margin-top: 10px; }
 @keyframes fadeIn { from { opacity: 0; } }
+
+.shop { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip-wb { border: 0; border-radius: 14px; padding: 9px 13px; background: #f4ecff; color: #6a2fb0; font: 700 13px/1.2 var(--sans); cursor: pointer; text-align: left; }
+.chip-wb:active { transform: scale(0.97); }

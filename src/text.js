@@ -42,7 +42,9 @@ export const TEXT = {
     attachNone: 'Сейчас у тебя нет подопечного, которому можно положить файл в подарок.',
     gotFile: 'Файл из подарка 👆',
     noReplyTarget: 'Не понял, кому это. Переписка идёт в приложении.',
-    groupCircle: (title) => `<b>Компания «${esc(title)}»</b>\n\nТайный Санта этого чата: пишем письма, получаем подопечных и делаем подарки своими руками. Анонимно до самого вскрытия.`,
+    groupCircle: () => `<b>Тайный Санта от души</b>
+
+Один общий список на всех: пишешь письмо Санте, 15 декабря жеребьёвка — и ты делаешь подарок своими руками для кого-то из участников. Анонимно, пока он сам не узнает.`,
     reported: 'Жалоба ушла модератору. Спасибо.',
     // Приглашение: подпись к картинке, которую человек отправляет друзьям из мини-аппа
     join: '🎅 Участвовать',
@@ -89,7 +91,9 @@ You know who you're giving to; they don't know you. Don't message them directly:
     attachNone: "You don't have a giftee to add a file for right now.",
     gotFile: 'A file from your gift 👆',
     noReplyTarget: 'Not sure who this is for. Chats live in the app.',
-    groupCircle: (title) => `<b>“${esc(title)}” group</b>\n\nThis chat's Secret Santa: write letters, get giftees, make gifts by hand. Anonymous until unwrapped.`,
+    groupCircle: () => `<b>Heartmade Secret Santa</b>
+
+One shared list for everyone: write to Santa, the draw is on December 15 — and you make a handmade gift for another player. Anonymous until they find out.`,
     reported: 'Report sent to a moderator. Thanks.',
     join: '🎅 Join',
     santaChanged: (where) => `🔄 Your Santa ${where} is changing — it happens. A new one is on the way; the bot will tell you.`,

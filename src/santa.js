@@ -182,6 +182,22 @@ export class Santa extends DurableObject {
 
   // ───── API мини-аппа ─────
 
+  // Разовое слияние компаний: анкеты участников открытых компаний переносим в общую игру (если там ещё нет своей),
+  // без анонса новичков, а сами компании помечаем 'merged' — жеребьёвки в них уже не будет
+  mergeGroups() {
+    if (!this.once('merge:groups')) return;
+    this.world();
+    const open = this.all("SELECT id FROM circles WHERE id != 'world' AND status = 'open'");
+    for (const c of open) {
+      this.sql.exec(
+        `INSERT OR IGNORE INTO members (circle, user, wish, likes, avoid, formats, skills, about, joined, announced)
+         SELECT 'world', user, wish, likes, avoid, formats, skills, about, joined, 1 FROM members WHERE circle = ?`, c.id,
+      );
+      this.sql.exec('DELETE FROM queue WHERE circle = ?', c.id);
+      this.sql.exec("UPDATE circles SET status = 'merged' WHERE id = ?", c.id);
+    }
+  }
+
   // Сегодняшний день адвента; в локальной разработке можно подменить (ADVENT_TODAY в .dev.vars)
   adventToday() {
     return this.env.DEV === '1' && this.env.ADVENT_TODAY ? Number(this.env.ADVENT_TODAY) : adventDay(Date.now());
@@ -221,6 +237,7 @@ export class Santa extends DurableObject {
   async route(user, method, [a, b, c, d], body) {
     const me = user.id, t = TEXT[user.lang];
     await this.wake(5000);
+    this.mergeGroups();
 
     // ───── Адвент-календарь: задание дня и общая стена ─────
     // Сегодня фото можно прислать; стена дня открывается назавтра (по Москве). Чужие фото — только на открытой стене
@@ -295,7 +312,7 @@ export class Santa extends DurableObject {
 
     if (method === 'GET' && a === 'me') {
       const world = this.world();
-      const circles = this.all('SELECT c.* FROM circles c JOIN members m ON m.circle = c.id WHERE m.user = ? AND c.id != ? ORDER BY m.joined DESC', me, 'world');
+      const circles = this.all("SELECT c.* FROM circles c JOIN members m ON m.circle = c.id WHERE m.user = ? AND c.id != 'world' AND c.status = 'drawn' ORDER BY m.joined DESC", me);
       const asSanta = this.all("SELECT * FROM pairs WHERE santa = ? AND status != 'orphan' ORDER BY id DESC", me);
       const asWard = this.all('SELECT * FROM pairs WHERE ward = ? ORDER BY id DESC', me);
       const name = (id) => this.one('SELECT name FROM circles WHERE id = ?', id)?.name;
@@ -313,17 +330,9 @@ export class Santa extends DurableObject {
     }
 
     if (a === 'circle') {
-      if (method === 'POST' && !b) {
-        const name = cleanText(body.name, 48);
-        if (name.length < 2) fail(400, 'name');
-        if (this.one('SELECT COUNT(*) AS n FROM circles WHERE owner = ?', me).n >= 10) fail(429, 'too_many');
-        const draw = Number(body.draw_at), gift = Number(body.gift_by);
-        if (!(draw > Date.now() - 60_000 && draw < Date.now() + 120 * DAY)) fail(400, 'draw_at');
-        if (!(gift > draw + DAY / 2 && gift < draw + 120 * DAY)) fail(400, 'gift_by');
-        const id = crypto.randomUUID().replace(/-/g, '').slice(0, 10);
-        this.sql.exec('INSERT INTO circles (id, name, owner, draw_at, gift_by, created) VALUES (?, ?, ?, ?, ?, ?)', id, name, me, draw, gift, Date.now());
-        return { id };
-      }
+      // Компаний больше нет: все в одном общем списке. Создание компании и ссылки на открытые компании ведут в общую игру
+      if (method === 'POST' && !b) return { id: 'world' };
+      if (b !== 'world' && this.one('SELECT status FROM circles WHERE id = ?', String(b))?.status !== 'drawn') b = 'world';
       const circle = this.circle(b);
       if (method === 'GET' && !c) {
         return { ...this.circleView(circle, me), faces: this.faces(circle), link: this.appLink(await this.bot(), `c_${circle.id}`) };
@@ -766,23 +775,14 @@ export class Santa extends DurableObject {
   }
 
   // Круг группы: один на чат, создаётся по /santa. Виджет в группе показывает его гирлянду
+  // /santa в групповом чате: компаний больше нет — зовём всех в общую игру
   async groupCircle(chat, user) {
-    let c = this.one('SELECT * FROM circles WHERE chat = ?', chat.id);
-    if (!c) {
-      const id = crypto.randomUUID().replace(/-/g, '').slice(0, 10);
-      const draw = Date.now() + 7 * DAY;
-      const giftBy = Math.max(draw + 7 * DAY, Date.parse(this.env.WORLD_GIFT_BY) || 0);
-      this.sql.exec('INSERT INTO circles (id, name, owner, chat, draw_at, gift_by, created) VALUES (?, ?, ?, ?, ?, ?, ?)',
-        id, cleanText(chat.title, 48) || 'Чат', user.id, chat.id, draw, giftBy, Date.now());
-      c = this.one('SELECT * FROM circles WHERE id = ?', id);
-    }
     const bot = await this.bot();
-    const button = { reply_markup: { inline_keyboard: [[{ text: TEXT[user.lang].write, url: this.appLink(bot, `c_${c.id}`) }]] } };
+    const button = { reply_markup: { inline_keyboard: [[{ text: TEXT[user.lang].write, url: this.appLink(bot, 'home') }]] } };
     try {
-      await this.sendWidget(chat.id, c.id, user.lang, button);
+      await this.sendWidget(chat.id, 'world', user.lang, button);
     } catch {
-      // Виджеты в группах Telegram пока показывает не везде: тогда обычное сообщение с кнопкой
-      await tg(this.env, 'sendMessage', { chat_id: chat.id, text: TEXT[user.lang].groupCircle(c.name), parse_mode: 'HTML', ...button });
+      await tg(this.env, 'sendMessage', { chat_id: chat.id, text: TEXT[user.lang].groupCircle(), parse_mode: 'HTML', ...button });
     }
   }
 
@@ -1066,6 +1066,7 @@ export class Santa extends DurableObject {
   async alarm() {
     const now = Date.now();
     this.world();
+    this.mergeGroups();
     // Жеребьёвки, срок которых настал. Если людей меньше трёх — переносим на сутки
     for (const c of this.all("SELECT * FROM circles WHERE status = 'open' AND draw_at <= ?", now)) {
       if (!this.drawCircle(c)) {
